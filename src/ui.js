@@ -1,0 +1,231 @@
+'use strict';
+// The panel behind the app: what the screen shows (projects, board, inbox, running agents,
+// approvals, chat) and what it can do, as plain functions over the same modules the command
+// line uses. The app window (app/main.js) calls them directly; `serve` offers the same page
+// over HTTP on the loopback address for use in a browser tab. Orchestrators started here run
+// inside this process, and heavy commands their agents try show up as approvals.
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const store = require('./store');
+const missions = require('./missions');
+const orchestrator = require('./orchestrator');
+const workspace = require('./workspace');
+const journal = require('./journal');
+const tools = require('./tools');
+const chat = require('./chat');
+const { createGuard } = require('./guard');
+
+// What makes a folder look like a project, for the list of folders found on the machine.
+const MARKERS = ['package.json', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod', 'pom.xml', 'build.gradle', 'composer.json', 'Gemfile', 'pubspec.yaml', 'index.html'];
+const SKIP = new Set(['node_modules', '$RECYCLE.BIN', 'System Volume Information']);
+function kindOf(dir) {
+  try {
+    if (fs.existsSync(path.join(dir, '.git'))) return 'git';
+    if (MARKERS.some((m) => fs.existsSync(path.join(dir, m)))) return 'code';
+  } catch { /* unreadable: just a folder */ }
+  return 'folder';
+}
+// The folders directly inside a root (and the root itself when it is a project), projects first.
+function scan(root) {
+  let names;
+  try { names = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP.has(d.name)).map((d) => d.name); } catch { return null; }
+  const rank = { git: 0, code: 1, folder: 2 };
+  const found = names.map((name) => ({ name, path: path.join(root, name), kind: kindOf(path.join(root, name)) }))
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || a.name.localeCompare(b.name)).slice(0, 300);
+  if (kindOf(root) !== 'folder') found.unshift({ name: path.basename(root), path: root, kind: kindOf(root) });
+  return found;
+}
+
+const PAGE = path.join(__dirname, '..', 'ui', 'index.html');
+const MAX_BODY = 256 * 1024;
+
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try { spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => {}).unref(); } catch { /* the address is printed anyway */ }
+}
+
+// The panel: the state the screen shows and the actions it can take. engine is only for tests
+// and demos; by default the real agents run.
+async function createPanel({ engine = null, config = {} } = {}) {
+  const runs = new Map(); // slug -> { handle, live: Map(mission -> what it is doing) }
+  const ended = new Map(); // slug -> how the last run ended
+  const approvals = new Map(); // id -> request waiting for the person
+
+  const guard = createGuard({
+    policy: orchestrator.guardPolicy(),
+    onAsk: (req) => {
+      const m = missions.get(String(req.key || '').replace(/^mission:/, ''));
+      approvals.set(req.id, { id: req.id, kind: req.kind, command: String(req.command).slice(0, 2000), agent: m ? m.agent : null, project: m ? m.project : null, task: m ? m.task : null });
+    },
+    onCancel: (id) => approvals.delete(id),
+  });
+  await guard.start();
+
+  function start(slug, planOnly = false) {
+    if (runs.has(slug)) throw new Error('This project is already running.');
+    const live = new Map();
+    const emit = (ev) => {
+      if (ev.type === 'mission.dispatched') live.set(ev.mission, { mission: ev.mission, agent: ev.agent, task: ev.task, kind: ev.kind, text: 'starting' });
+      const cur = ev.mission && live.get(ev.mission);
+      if (!cur) return;
+      if (ev.type === 'round') cur.text = `round ${ev.n} · ${ev.model}`;
+      else if (ev.type === 'progress' && ev.event.type === 'tool') cur.tool = ev.event.name;
+      else if (ev.type === 'notice') cur.text = ev.text.slice(0, 120);
+      else if (ev.type === 'round_end') { cur.text = `${ev.round.status || 'no report'}: ${(ev.round.done || ev.round.error || '').slice(0, 160)}`; cur.tool = null; }
+    };
+    const handle = orchestrator.run(slug, { emit, guardPipe: guard.pipe, watch: !planOnly, planOnly, config, ...(engine ? { engine } : {}) });
+    runs.set(slug, { handle, live });
+    ended.delete(slug);
+    handle.done
+      .then((end) => ended.set(slug, { status: end.status, at: new Date().toISOString() }), (e) => ended.set(slug, { status: 'error', error: e.message, at: new Date().toISOString() }))
+      .finally(() => runs.delete(slug));
+  }
+
+  function projectState(p) {
+    const exists = !!p.path && fs.existsSync(p.path);
+    const s = orchestrator.status(p.slug);
+    const run = runs.get(p.slug);
+    const open = new Set(s.running.map((m) => m.mission));
+    const ticket = (id) => store.ticketId(p, { id });
+    return {
+      slug: p.slug, name: p.name, path: p.path, exists, git: exists && workspace.gitMode(p), goal: p.goal || '', verify: p.verify || '', setup: p.setup || '',
+      config: orchestrator.config(p), state: s.state, progress: s.progress, counts: s.tasks, tokens: s.tokens,
+      orchestrating: !!run, elsewhere: !run && !!s.orchestrator, ended: ended.get(p.slug) || null,
+      branch: exists && workspace.gitMode(p) ? workspace.integrationBranch(p) : null,
+      running: s.running.map((m) => ({ ...m, task: m.task ? ticket(m.task) : null, ...((run && run.live.get(m.mission)) || {}), ...(m.task ? { task: ticket(m.task) } : {}) })).filter((m) => open.has(m.mission)),
+      inbox: s.inbox,
+      tasks: p.tasks.map((t) => ({
+        id: ticket(t.id), title: t.title, body: t.body, status: t.status, complexity: t.complexity, owner: t.owner, role: t.role || 'dev',
+        after: (t.depends_on || []).map(ticket), acceptance: t.acceptance || [], needs: t.needs || null, attempts: t.attempts || 0, returns: t.returns || 0,
+        merged: t.merged === true, branch: t.branch || null, comments: t.comments.slice(-12),
+      })),
+      events: exists ? journal.read(p, { limit: 60 }).reverse() : [],
+    };
+  }
+
+  // Project folders: places on the machine where the person keeps projects. The panel lists
+  // what is inside them so a project is added with one click instead of a typed path.
+  const roots = () => (store.readJson('settings.json', {}).roots || []).filter((r) => typeof r === 'string');
+  const saveRoots = (list) => store.writeJson('settings.json', { ...store.readJson('settings.json', {}), roots: list });
+  let scanned = { at: 0, list: [] };
+  function rootsState(projects) {
+    if (Date.now() - scanned.at > 4000) scanned = { at: Date.now(), list: roots().map((r) => ({ path: r, found: scan(r) })) };
+    const taken = (dir) => projects.some((p) => p.path && store.samePath(p.path, dir));
+    return scanned.list.map((r) => ({ path: r.path, exists: r.found !== null, found: (r.found || []).filter((f) => !taken(f.path)) }));
+  }
+
+  const state = () => ({
+    roots: rootsState(store.listProjects()),
+    projects: store.listProjects().map(projectState),
+    agents: store.listAgents().map((a) => ({ id: a.id, name: a.name, engine: a.engine, model: a.model, roles: store.rolesOf(a), parallel: a.parallel || 1 })),
+    approvals: [...approvals.values()],
+  });
+
+  // POST routes. Each returns a short message or nothing; errors become { error }.
+  const actions = {
+    'projects': (b) => {
+      if (!b.path || !fs.existsSync(b.path) || !fs.statSync(b.path).isDirectory()) throw new Error(`Folder not found: ${b.path || '(empty)'}`);
+      if (store.listProjects().some((p) => p.path && store.samePath(p.path, b.path))) throw new Error('This folder is already a project.');
+      // The name defaults to the folder's; a second folder with the same name gets a number.
+      const base = String(b.name || '').trim() || path.basename(path.resolve(b.path)) || 'project';
+      const used = new Set(store.listProjects().map((p) => p.slug));
+      let name = base;
+      for (let n = 2; used.has(store.slugify(name)); n++) name = `${base} ${n}`;
+      return store.addProject({ name, path: b.path, prefix: b.prefix || null, goal: b.goal || '', verify: b.verify || null, setup: b.setup || null }).slug;
+    },
+    'roots-add': (b) => {
+      if (!b.path || !fs.existsSync(b.path) || !fs.statSync(b.path).isDirectory()) throw new Error(`Folder not found: ${b.path || '(empty)'}`);
+      const dir = path.resolve(b.path);
+      if (!roots().some((r) => store.samePath(r, dir))) saveRoots([...roots(), dir]);
+      scanned.at = 0;
+    },
+    'roots-remove': (b) => { saveRoots(roots().filter((r) => !store.samePath(r, String(b.path || '')))); scanned.at = 0; },
+    'set': (b, slug) => { for (const [k, v] of Object.entries(b.values || {})) orchestrator.configure(slug, k, v); },
+    'tasks': (b, slug) => tools.addTask({ agent: 'user' }, { project: slug, title: b.title, body: b.body, complexity: b.complexity || 'medium', depends_on: b.after || [], acceptance: b.acceptance || [], priority: b.priority }),
+    'start': (b, slug) => start(slug, false),
+    'plan': (b, slug) => { if (!store.requireProject(slug).goal) throw new Error('Write a goal first.'); start(slug, true); },
+    'stop': (b, slug) => {
+      const run = runs.get(slug);
+      if (run) run.handle.stop(); else workspace.requestStop(store.requireProject(slug));
+    },
+    'answer': (b, slug) => orchestrator.answer(slug, b.task, b.text),
+    'resume': (b, slug) => orchestrator.resume(slug),
+    'approve': (b, slug) => tools.approveTask({ agent: 'user' }, { project: slug, task: b.task, result: b.text || 'Checked by hand.' }),
+    'return': (b, slug) => tools.returnTask({ agent: 'user' }, { project: slug, task: b.task, reason: b.text }),
+    'comment': (b, slug) => tools.commentTask({ agent: 'user' }, { project: slug, task: b.task, text: b.text }),
+    'chat': (b, slug) => { chat.send(slug, b.text, { guardPipe: guard.pipe, ...(engine ? { engine } : {}) }); },
+    'chat-stop': (b, slug) => { chat.stop(slug); },
+    'chat-reset': (b, slug) => chat.reset(slug),
+    'approval': (b) => { guard.answer(Number(b.id), b.allow === true); approvals.delete(Number(b.id)); },
+  };
+
+  // One entry point for both fronts (the app window over IPC, the browser page over HTTP):
+  // call('state') and call('chat/<project>') read; call('<action>/<project>', body) acts.
+  function call(route, body = null) {
+    const [name, ...rest] = String(route).split('/');
+    const slug = rest.length ? decodeURIComponent(rest.join('/')) : null;
+    if (body === null || body === undefined) {
+      if (name === 'state') return state();
+      if (name === 'chat' && slug) return chat.state(slug);
+      throw new Error('not found');
+    }
+    if (!Object.prototype.hasOwnProperty.call(actions, name)) throw new Error('not found');
+    const out = actions[name](body, slug);
+    return { ok: true, message: typeof out === 'string' ? out : null };
+  }
+
+  return {
+    call,
+    async close() {
+      for (const p of store.listProjects()) { try { chat.stop(p.slug); } catch { /* nothing running */ } }
+      for (const run of runs.values()) run.handle.stop();
+      await Promise.allSettled([...runs.values()].map((r) => r.handle.done));
+      await guard.stop();
+    },
+  };
+}
+
+// The same panel as a page in a browser tab, for machines without the app window.
+// It listens only on the loopback address, checks the Host header (so another site cannot
+// reach it through DNS tricks) and requires a token that only the served page knows.
+async function serve({ port = 4477, open = false, engine = null, config = {} } = {}) {
+  const panel = await createPanel({ engine, config });
+  const token = crypto.randomBytes(16).toString('hex');
+  const send = (res, code, body, type = 'application/json; charset=utf-8') => {
+    res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(typeof body === 'string' ? body : JSON.stringify(body));
+  };
+  const server = http.createServer((req, res) => {
+    const host = String(req.headers.host || '');
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 403, { error: 'forbidden' });
+    const url = new URL(req.url, `http://${host}`);
+    if (req.method === 'GET' && url.pathname === '/') return send(res, 200, fs.readFileSync(PAGE, 'utf8').replace('__TOKEN__', token), 'text/html; charset=utf-8');
+    if (!url.pathname.startsWith('/api/') || req.headers['x-token'] !== token) return send(res, 403, { error: 'forbidden' });
+    const route = url.pathname.slice('/api/'.length);
+    if (req.method === 'GET') {
+      try { return send(res, 200, panel.call(route)); } catch (e) { return send(res, e.message === 'not found' ? 404 : 400, { error: e.message }); }
+    }
+    if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
+    let raw = '';
+    req.on('data', (d) => { raw += d; if (raw.length > MAX_BODY) req.destroy(); });
+    req.on('end', () => {
+      try { return send(res, 200, panel.call(route, raw ? JSON.parse(raw) : {})); } catch (e) { return send(res, e.message === 'not found' ? 404 : 400, { error: e.message }); }
+    });
+    return undefined;
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  if (open) openBrowser(url);
+  return {
+    url, token, port: server.address().port,
+    async close() {
+      await panel.close();
+      await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
+    },
+  };
+}
+
+module.exports = { createPanel, serve };

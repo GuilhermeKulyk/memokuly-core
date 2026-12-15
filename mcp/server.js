@@ -35,9 +35,30 @@ server.registerTool('comment_task', {
   inputSchema: { project, task, text: z.string().min(3).max(2000) },
 }, wrap(tools.commentTask));
 
+server.registerTool('project_status', {
+  description: 'Progress of the project: task counts, running missions, tokens, and what waits for the person.',
+  inputSchema: { project },
+}, wrap(tools.projectStatus));
+
+server.registerTool('answer_task', {
+  description: 'Chat agent only: passes on the answer the person gave to a question or an escalation, and releases the task.',
+  inputSchema: { project, task, text: z.string().min(1).max(2000).describe('What the person said, in their words') },
+}, wrap(tools.answerTask));
+
+server.registerTool('add_task', {
+  description: 'Planner and chat agents only: adds a task to the board. Give it acceptance criteria that can be checked and the tasks it depends on.',
+  inputSchema: {
+    project, title: z.string().min(3).max(200), body: z.string().max(4000).optional().describe('What to do and why; the context a developer needs'),
+    complexity: z.enum(['low', 'medium', 'high']).optional(),
+    depends_on: z.array(z.string()).max(20).optional().describe('Ids of tasks that must be finished first'),
+    acceptance: z.array(z.string().max(300)).max(20).optional().describe('Checkable criteria: a command, a test, an observable behaviour'),
+    priority: z.number().optional().describe('Higher runs first'),
+  },
+}, wrap(tools.addTask));
+
 server.registerTool('update_task', {
-  description: 'Changes the status of a task (todo, doing, review, done, blocked).',
-  inputSchema: { project, task, status: z.enum(['todo', 'doing', 'review', 'done', 'blocked']) },
+  description: 'Changes the status of a task (todo, doing, blocked). Review is reached with deliver_task and done with approve_task.',
+  inputSchema: { project, task, status: z.enum(['todo', 'doing', 'blocked']) },
 }, wrap(tools.updateTask));
 
 server.registerTool('deliver_task', {

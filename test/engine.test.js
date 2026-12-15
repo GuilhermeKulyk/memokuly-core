@@ -25,3 +25,18 @@ test('codex command moves a huge system prompt to stdin', () => {
   assert.ok(!big.args.some((a) => a.startsWith('developer_instructions=')));
   assert.match(big.stdin, /^<system_instructions>/);
 });
+
+test('arguments reach a Windows .cmd shim unchanged', { skip: process.platform !== 'win32' }, async () => {
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memokuly core shim & co '));
+  fs.writeFileSync(path.join(dir, 'echo.js'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))');
+  fs.writeFileSync(path.join(dir, 'agent.cmd'), '@ECHO off\r\nnode "%~dp0\\echo.js" %*\r\n');
+  const args = ['--mcp-config', path.join(dir, 'a b', 'mcp.json'), 'mcp_servers.x.args=["C:\\\\dir with space\\\\s.js","--agent","dev"]', 'a&b|c', '100%', 'x^y', 'trailing\\', ''];
+  const child = engine.start(path.join(dir, 'agent'), args, { windowsHide: true });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  await new Promise((r) => child.on('close', r));
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.deepStrictEqual(JSON.parse(out), args);
+});

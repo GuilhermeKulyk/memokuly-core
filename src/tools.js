@@ -5,6 +5,8 @@ const store = require('./store');
 
 function projectFor(ctx, ref) {
   if (ref) return store.requireProject(ref);
+  const chat = /^chat:(.+)$/.exec(ctx.key || '');
+  if (chat) return store.requireProject(chat[1]);
   const m = /^mission:(.+)$/.exec(ctx.key || '');
   if (m) {
     const mission = require('./missions').get(m[1]);
@@ -21,9 +23,14 @@ function taskOf(p, ref) {
   return t;
 }
 
+// A person (the command line) may do anything; an agent only what its role allows.
+const isPerson = (ctx) => !ctx.agent || ctx.agent === 'user';
+const MAX_OPEN_TASKS = 60;
+
 function listTasks(ctx, { project, all = false } = {}) {
   const p = projectFor(ctx, project);
-  const rows = (all ? p.tasks : store.openTasks(p)).map((t) => `${store.ticketId(p, t)} [${t.status}]${t.owner ? ` @${t.owner}` : ''} ${t.title}`);
+  const deps = (t) => ((t.depends_on || []).length ? ` (after ${t.depends_on.map((id) => store.ticketId(p, { id })).join(', ')})` : '');
+  const rows = (all ? p.tasks : store.openTasks(p)).map((t) => `${store.ticketId(p, t)} [${t.status}]${t.owner ? ` @${t.owner}` : ''} ${t.title}${deps(t)}`);
   return rows.length ? rows.join('\n') : 'No tasks.';
 }
 
@@ -40,7 +47,39 @@ function commentTask(ctx, { project, task, text }) {
   return `Comment added to ${store.ticketId(p, t)}.`;
 }
 
+// Only planners add tasks, and the board has a ceiling: an agent that keeps inventing work is
+// a known way for a project to never end.
+function addTask(ctx, { project, title, body, complexity, depends_on, acceptance, verify, priority, role }) {
+  const p = projectFor(ctx, project);
+  if (!isPerson(ctx)) {
+    const agent = store.getAgent(ctx.agent);
+    if (!agent || !store.rolesOf(agent).some((r) => r === 'planner' || r === 'chat')) throw new Error(`${ctx.agent} is not a planner: describe the extra work in a comment on your task instead.`);
+    if (store.openTasks(p).length >= MAX_OPEN_TASKS) throw new Error(`The board already has ${MAX_OPEN_TASKS} open tasks. Finish some before adding more.`);
+  }
+  // A verification command is run by the orchestrator outside the agent's guard and sandbox,
+  // so only a person may set one.
+  const t = store.addTask(p.slug, { title, body, complexity: complexity || 'medium', depends_on, acceptance, verify: isPerson(ctx) ? verify : null, priority, role: role || 'dev', created_by: ctx.agent || 'user' });
+  return `${store.ticketId(p, t)} added.`;
+}
+
+// Progress, running missions and what waits for the person, for the chat agent.
+function projectStatus(ctx, { project } = {}) {
+  const p = projectFor(ctx, project);
+  return require('./orchestrator').status(p.slug);
+}
+
+// The chat agent passes on what the person said; no other agent may answer for a person.
+function answerTask(ctx, { project, task, text }) {
+  const p = projectFor(ctx, project);
+  const agent = isPerson(ctx) ? null : store.getAgent(ctx.agent);
+  if (!isPerson(ctx) && (!agent || !store.rolesOf(agent).includes('chat'))) throw new Error(`${ctx.agent} cannot answer for a person.`);
+  return require('./orchestrator').answer(p.slug, task, text, agent ? `user (via ${agent.id})` : 'user');
+}
+
+// Agents move a task between todo, doing and blocked. Review is reached by delivering and done
+// by an approval, so no agent can close its own work by editing a status.
 function updateTask(ctx, { project, task, status }) {
+  if (!isPerson(ctx) && ['review', 'done'].includes(status)) throw new Error(`Use deliver_task to hand work in for review; only an approval closes a task. Status ${status} cannot be set directly.`);
   const p = projectFor(ctx, project);
   const t = store.updateTask(p.slug, taskOf(p, task).id, { status });
   return `${store.ticketId(p, t)} is now ${t.status}.`;
@@ -68,7 +107,7 @@ function approveTask(ctx, { project, task, result }) {
   const t = taskOf(p, task);
   const id = reviewable(ctx, p, t);
   store.commentTask(p.slug, t.id, { by: ctx.agent, text: `Approved: ${result}` });
-  store.updateTask(p.slug, t.id, { status: 'done' });
+  store.updateTask(p.slug, t.id, { status: 'done', needs: null });
   return `${id} approved and closed.`;
 }
 
@@ -77,8 +116,8 @@ function returnTask(ctx, { project, task, reason }) {
   const t = taskOf(p, task);
   const id = reviewable(ctx, p, t);
   store.commentTask(p.slug, t.id, { by: ctx.agent, text: `Returned: ${reason}` });
-  store.updateTask(p.slug, t.id, { status: 'doing' });
+  store.updateTask(p.slug, t.id, { status: 'doing', needs: null, returns: (t.returns || 0) + 1 });
   return `${id} returned to doing with the reason.`;
 }
 
-module.exports = { projectFor, listTasks, getTask, commentTask, updateTask, deliverTask, approveTask, returnTask };
+module.exports = { MAX_OPEN_TASKS, projectFor, listTasks, getTask, commentTask, addTask, projectStatus, answerTask, updateTask, deliverTask, approveTask, returnTask };

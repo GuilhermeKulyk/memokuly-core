@@ -107,8 +107,11 @@ function askPipe(pipe, request, timeoutMs = ANSWER_MS + 60 * 1000) {
 }
 
 // Host side. onAsk({ id, key, kind, command, description }) is called for every request that is
-// not allowed by policy; answer it with guard.answer(id, true|false).
-function createGuard({ onAsk = () => {}, onCancel = () => {}, answerMs = ANSWER_MS, freeBranches = DEFAULT_FREE_BRANCHES, pipe = newPipePath() } = {}) {
+// not settled by policy; answer it with guard.answer(id, true|false).
+// policy(request) may return true or false to settle a request without asking (an unattended
+// run denies everything; a write outside the agent's folders is always denied); anything else
+// means "ask". onDecision is told about every request the policy settled.
+function createGuard({ onAsk = () => {}, onCancel = () => {}, policy = () => undefined, onDecision = () => {}, answerMs = ANSWER_MS, freeBranches = DEFAULT_FREE_BRANCHES, pipe = newPipePath() } = {}) {
   let server = null;
   let nextId = 1;
   const open = new Map();
@@ -116,6 +119,15 @@ function createGuard({ onAsk = () => {}, onCancel = () => {}, answerMs = ANSWER_
   function handle(socket, request) {
     const input = request.input || {};
     if (isFreePush(input.command, freeBranches)) { socket.end(`${JSON.stringify({ allow: true })}\n`); return; }
+    const command = typeof input.command === 'string' ? input.command : JSON.stringify(input, null, 2);
+    const ask = { key: request.key, tool: request.tool, kind: kindOf(command), command, input, description: input.description || '' };
+    let verdict;
+    try { verdict = policy(ask); } catch { verdict = false; }
+    if (verdict === true || verdict === false) {
+      socket.end(`${JSON.stringify({ allow: verdict })}\n`);
+      try { onDecision({ ...ask, allow: verdict }); } catch { /* reporting only */ }
+      return;
+    }
     const id = nextId++;
     const finish = (allow) => {
       if (!open.has(id)) return;
@@ -126,8 +138,7 @@ function createGuard({ onAsk = () => {}, onCancel = () => {}, answerMs = ANSWER_
     const timer = setTimeout(() => { finish(false); onCancel(id); }, answerMs);
     open.set(id, finish);
     socket.on('close', () => { if (open.has(id)) { finish(false); onCancel(id); } });
-    const command = typeof input.command === 'string' ? input.command : JSON.stringify(input, null, 2);
-    onAsk({ id, key: request.key, tool: request.tool, kind: kindOf(command), command, description: input.description || '' });
+    onAsk({ id, ...ask });
   }
 
   return {

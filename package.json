@@ -1,7 +1,7 @@
 {
   "name": "memokuly-core",
-  "version": "0.1.0",
-  "description": "Run coding agents (Claude Code, Codex) on tasks round after round, with model routing, an MCP task server and a permission guard for heavy commands.",
+  "version": "0.2.0",
+  "description": "A proactive orchestrator for coding agents (Claude Code, Codex): plans a goal into tasks, runs them in isolated worktrees, verifies, reviews and merges the work, and chases whatever stalls.",
   "license": "MIT",
   "author": "Guilherme Kulyk",
   "repository": {
@@ -28,7 +28,10 @@
     "src",
     "mcp",
     "bin",
+    "app",
+    "ui",
     "examples",
+    "docs",
     "README.md",
     "LICENSE"
   ],
@@ -36,11 +39,18 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test \"test/*.test.js\"",
-    "demo": "node examples/basic/demo.js"
+    "test": "node --test --test-timeout=60000 \"test/*.test.js\"",
+    "demo": "node examples/orchestrated/demo.js",
+    "demo:mission": "node examples/basic/demo.js",
+    "ui": "node bin/memokuly-core.js ui",
+    "demo:ui": "node examples/ui/demo.js",
+    "app": "node bin/memokuly-core.js app"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "electron": "^45.7.0"
   }
 }

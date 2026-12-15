@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:">
+<title>Memokuly</title>
+<style>
+  :root {
+    --bg: #121214; --side: #0b0b0d; --panel: #1c1c20; --raise: #26262b; --line: #303036; --text: #eeeeea; --soft: #a09d95; --accent: #3ddc84; --accent-text: #06170d;
+    --warn: #f0b849; --warn-bg: #2f2710; --bad: #ff8577; --bad-bg: #371b18; --blue: #7aa7ff; color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f5f4f1; --side: #eae8e2; --panel: #ffffff; --raise: #efede7; --line: #dcd9d0; --text: #1e1d1a; --soft: #6a665d; --accent: #1f9d57; --accent-text: #fff;
+    --warn: #a86a10; --warn-bg: #fff5da; --bad: #bf3526; --bad-bg: #fdeae7; --blue: #2f6fde; color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid; grid-template-columns: 240px minmax(0, 1fr) 350px; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: var(--raise); border-radius: 99px; padding: 6px 14px; cursor: pointer; }
+  button:hover { border-color: var(--soft); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; }
+  button.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
+  button.small { padding: 3px 11px; font-size: 13px; }
+  button.ghost { background: transparent; border-color: transparent; color: var(--soft); }
+  button:disabled { opacity: .45; cursor: default; }
+  input, textarea, select { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 7px 10px; width: 100%; }
+  textarea { resize: vertical; min-height: 60px; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--soft); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .7px; color: var(--soft); margin: 0 0 8px; font-weight: 650; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; } .soft { color: var(--soft); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .grow { flex: 1; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 99px; background: var(--raise); font-size: 12px; white-space: nowrap; }
+  .badge.run { background: var(--accent); color: var(--accent-text); font-weight: 600; } .badge.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+  .bar { height: 5px; background: var(--raise); border-radius: 99px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; } .dot.on { background: var(--accent); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  #side { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+  #side .logo { font-size: 18px; font-weight: 700; padding: 0 8px 10px; letter-spacing: .2px; display: flex; align-items: center; }
+  .hint { font-size: 12px; color: var(--soft); font-weight: 400; }
+  .found { display: flex; gap: 10px; align-items: center; padding: 7px 4px; border-top: 1px solid var(--line); }
+  .steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+  details summary { cursor: pointer; color: var(--soft); padding: 4px 0; }
+  .proj { padding: 9px 10px; border-radius: 9px; cursor: pointer; display: grid; gap: 6px; }
+  .proj:hover { background: var(--raise); } .proj.sel { background: var(--panel); outline: 1px solid var(--line); }
+  .proj .top { display: flex; gap: 8px; align-items: center; } .proj .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .count { background: var(--warn); color: #1b1400; border-radius: 99px; font-size: 11.5px; font-weight: 700; padding: 0 7px; }
+
+  #center { overflow: auto; padding: 22px 26px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; border-radius: 0; background: transparent; padding: 8px 14px; color: var(--soft); border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .alert { border-radius: 12px; padding: 12px 14px; border: 1px solid; display: grid; gap: 8px; }
+  .alert.warn { background: var(--warn-bg); border-color: var(--warn); } .alert.bad { background: var(--bad-bg); border-color: var(--bad); }
+  .board { display: grid; grid-template-columns: repeat(5, minmax(128px, 1fr)); gap: 10px; align-items: start; overflow-x: auto; }
+  .col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 100px; }
+  .col h3 { margin: 2px 4px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--soft); display: flex; justify-content: space-between; }
+  .task { background: var(--raise); border: 1px solid transparent; border-radius: 9px; padding: 8px 10px; margin-bottom: 7px; cursor: pointer; display: grid; gap: 4px; }
+  .task:hover { border-color: var(--accent); }
+  .task.needs { border-left: 4px solid var(--warn); } .task.live { border-left: 4px solid var(--accent); }
+  .task .id { font-size: 11.5px; color: var(--soft); display: flex; gap: 6px; justify-content: space-between; }
+  .log div { display: grid; grid-template-columns: 70px 180px 1fr; gap: 8px; font-size: 12.5px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+  .log span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #chat { background: var(--side); border-left: 1px solid var(--line); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  #chat header { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  #msgs { overflow: auto; padding: 14px 14px 6px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 92%; padding: 8px 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); align-self: flex-start; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .msg.error { border-color: var(--bad); color: var(--bad); } .msg.typing { opacity: .8; }
+  #chat form { padding: 10px 12px 14px; display: flex; gap: 8px; align-items: flex-end; } #chat textarea { min-height: 42px; max-height: 160px; resize: none; border-radius: 14px; overflow-y: auto; scrollbar-width: none; }
+
+  #bar { grid-column: 1 / -1; background: var(--panel); border-top: 1px solid var(--line); padding: 9px 18px; display: flex; gap: 10px; align-items: center; min-height: 54px; overflow-x: auto; }
+  .now { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 9px; padding: 4px 10px; white-space: nowrap; max-width: 460px; overflow: hidden; text-overflow: ellipsis; background: var(--raise); }
+
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(540px, 100vw); background: var(--panel); border-left: 1px solid var(--line); padding: 20px; overflow: auto; z-index: 10; display: grid; gap: 12px; align-content: start; box-shadow: -10px 0 40px rgba(0,0,0,.35); }
+  .comment { border-top: 1px solid var(--line); padding-top: 6px; }
+  .toast { position: fixed; bottom: 74px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 99px; z-index: 20; max-width: 80vw; }
+  @media (max-width: 1100px) { body { grid-template-columns: 210px minmax(0, 1fr); } #chat { display: none; } }
+</style>
+</head>
+<body>
+<script>document.documentElement.dataset.theme = localStorage.getItem('memokuly.theme') || 'dark';</script>
+<aside id="side"></aside>
+<main id="center"></main>
+<aside id="chat">
+  <header><span class="dot" id="chatDot"></span><b id="chatName"></b><span class="soft" id="chatSkill"></span><span class="grow"></span><button class="ghost small" id="chatReset"></button></header>
+  <div id="msgs"></div>
+  <form id="chatForm"><textarea id="chatInput" rows="1"></textarea><button class="primary" id="chatSend"></button></form>
+</aside>
+<footer id="bar"></footer>
+<script>
+'use strict';
+const TOKEN = '__TOKEN__';
+const PT = (navigator.language || '').toLowerCase().startsWith('pt');
+const STR = {
+  projects: ['Projects', 'Projetos'], newProject: ['+ Add projects', '+ Adicionar projetos'],
+  addTitle: ['Add projects', 'Adicionar projetos'], how: ['How it works', 'Como funciona'],
+  step1: ['Choose the folder where you keep your projects (you can add more than one).', 'Escolha a pasta onde ficam seus projetos (pode adicionar mais de uma).'],
+  step2: ['Click Add on each project you want here. It shows up in the list on the left.', 'Clique em Adicionar em cada projeto que você quer aqui. Ele aparece na lista da esquerda.'],
+  step3: ['Open the project, write what you want done and click Start. Or just ask in the chat on the right.', 'Abra o projeto, escreva o que você quer pronto e clique em Iniciar. Ou só peça no chat à direita.'],
+  step4: ['Agents do the work. If they need a decision from you, it appears under "Waiting for you".', 'Os agentes fazem o trabalho. Se precisarem de uma decisão sua, aparece em "Esperando você".'],
+  pickRoot: ['Choose a folder of projects…', 'Escolher pasta de projetos…'], pickOne: ['Add a single folder…', 'Adicionar uma pasta só…'], rootPath: ['Full path of the folder', 'Caminho completo da pasta'],
+  myFolders: ['Your project folders', 'Suas pastas de projetos'], noRoots: ['No folder chosen yet.', 'Nenhuma pasta escolhida ainda.'], remove: ['Remove', 'Remover'], addOne: ['Add', 'Adicionar'],
+  nothingNew: ['Everything in this folder is already added.', 'Tudo que há nesta pasta já foi adicionado.'], goneRoot: ['This folder no longer exists.', 'Esta pasta não existe mais.'],
+  kindGit: ['git', 'git'], kindCode: ['code', 'código'], kindFolder: ['folder', 'pasta'], back: ['Back', 'Voltar'], theme: ['Light / dark', 'Claro / escuro'],
+  advanced: ['Advanced options (you can ignore these)', 'Opções avançadas (pode ignorar)'], saveGoal: ['Save', 'Salvar'],
+  goalAsk: ['What do you want done in this project?', 'O que você quer pronto neste projeto?'],
+  goal: ['Goal', 'Meta'], goalHint: ['What should exist when this is finished? The planner turns it into tasks.', 'O que deve existir quando terminar? O planejador transforma isso em tarefas.'], 
+  verify: ['How to check that it works', 'Como conferir se funcionou'], verifyHint: ['e.g. npm test', 'ex.: npm test'],
+  verifyWhy: ['A command that tests the project. Agents must make it pass before a task counts as done. Leave empty if you do not know: a reviewer agent still checks the work.', 'Um comando que testa o projeto. Os agentes precisam fazê-lo passar para a tarefa valer. Se não souber, deixe vazio: um agente revisor confere o trabalho mesmo assim.'],
+  setup: ['Prepare before working', 'Preparar antes de trabalhar'], setupHint: ['e.g. npm ci', 'ex.: npm ci'],
+  setupWhy: ['A command that installs what the project needs. Usually empty.', 'Um comando que instala o que o projeto precisa. Normalmente vazio.'],
+  concurrencyWhy: ['How many tasks are worked on at once. More is faster and spends more.', 'Quantas tarefas são feitas ao mesmo tempo. Mais é mais rápido e gasta mais.'],
+  roundsWhy: ['How long an agent may keep trying one task before it stops and reports.', 'Quanto um agente pode insistir numa tarefa antes de parar e avisar.'],
+  reviewWhy: ['Who checks each finished task.', 'Quem confere cada tarefa pronta.'], budgetWhy: ['Stops the project when this many tokens were spent.', 'Para o projeto quando gastar esse tanto de tokens.'],
+  rAgent: ['a reviewer agent', 'um agente revisor'], rHuman: ['me', 'eu'], rNone: ['nobody', 'ninguém'],
+  planWhy: ['Only breaks the goal into tasks, without doing them.', 'Só quebra a meta em tarefas, sem executar.'],
+  create: ['Create project', 'Criar projeto'], choose: ['Choose…', 'Escolher…'], cancel: ['Cancel', 'Cancelar'], save: ['Save', 'Salvar'], saved: ['Saved.', 'Salvo.'],
+  start: ['Start', 'Iniciar'], stop: ['Stop', 'Parar'], planOnly: ['Plan only', 'Só planejar'],
+  running: ['running', 'rodando'], idle: ['stopped', 'parado'], done: ['done', 'concluído'], elsewhere: ['running in a terminal', 'rodando num terminal'],
+  tokens: ['tokens', 'tokens'], concurrency: ['Agents at once', 'Agentes ao mesmo tempo'], rounds: ['Persistence per task (rounds)', 'Insistência por tarefa (rodadas)'], review: ['Who reviews', 'Quem revisa'], budget: ['Spending limit in tokens', 'Limite de gasto em tokens'],
+  approvals: ['An agent wants to run a heavy command', 'Um agente quer rodar um comando pesado'], allow: ['Allow', 'Permitir'], deny: ['Deny', 'Negar'],
+  inbox: ['Waiting for you', 'Esperando você'], answer: ['Answer', 'Responder'], answerHint: ['Your answer or decision…', 'Sua resposta ou decisão…'], approve: ['Approve', 'Aprovar'], sendBack: ['Send back', 'Devolver'],
+  reason: ['What you checked, or why it goes back…', 'O que você conferiu, ou por que volta…'], resume: ['Resume project', 'Retomar projeto'],
+  tabBoard: ['Board', 'Quadro'], tabActivity: ['Activity', 'Atividade'], tabSettings: ['Settings', 'Configurações'],
+  todo: ['To do', 'A fazer'], doing: ['Doing', 'Fazendo'], reviewCol: ['Review', 'Revisão'], doneCol: ['Done', 'Feito'], blocked: ['Blocked', 'Bloqueado'],
+  addTask: ['+ Task', '+ Tarefa'], title: ['Title', 'Título'], details: ['Details (optional)', 'Detalhes (opcional)'], criteria: ['Acceptance criteria, one per line (optional)', 'Critérios de aceite, um por linha (opcional)'], criteriaShort: ['Acceptance criteria', 'Critérios de aceite'],
+  complexity: ['Complexity', 'Complexidade'], add: ['Add', 'Adicionar'], after: ['after', 'depois de'], needsYou: ['needs you', 'precisa de você'], merged: ['merged', 'mesclado'],
+  comments: ['Comments', 'Comentários'], comment: ['Comment', 'Comentar'], commentHint: ['A note or instruction for the agent…', 'Uma nota ou instrução para o agente…'], close: ['Close', 'Fechar'],
+  noGit: ['Not a git repository with a commit: agents work one at a time, directly in the folder.', 'Não é um repositório git com commit: os agentes trabalham um por vez, direto na pasta.'],
+  missing: ['The project folder no longer exists.', 'A pasta do projeto não existe mais.'], result: ['The finished work is on the branch', 'O trabalho pronto está no branch'],
+  noTasks: ['No tasks yet. Press Start to plan the goal, ask in the chat, or add tasks by hand.', 'Nenhuma tarefa ainda. Clique em Iniciar para planejar a meta, peça no chat, ou adicione tarefas à mão.'],
+  attempts: ['attempts', 'tentativas'], returns: ['returns', 'devoluções'], lastRun: ['Last run ended:', 'Última execução terminou:'], noActivity: ['Nothing happened yet.', 'Nada aconteceu ainda.'],
+  nobody: ['No agent is working.', 'Nenhum agente trabalhando.'], send: ['Send', 'Enviar'], chatHint: ['Ask or request something…', 'Peça ou pergunte algo…'], clear: ['New conversation', 'Nova conversa'],
+  chatEmpty: ['Talk about this project: ask for a feature, ask how it is going, or pass an answer on to an agent.', 'Converse sobre este projeto: peça uma funcionalidade, pergunte como está indo, ou repasse uma resposta a um agente.'],
+  noChat: ['No chat agent', 'Sem agente de chat'], thinking: ['thinking…', 'pensando…'], pending: ['waiting for your approval', 'aguardando sua aprovação'],
+};
+const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
+const $ = (id) => document.getElementById(id);
+
+// h('div', { class: 'x', onclick: fn }, child, 'text'): text always goes in as text, never as HTML.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v === null || v === undefined) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'value') el.value = v; else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  return el;
+}
+
+let state = null, current = localStorage.getItem('memokuly.project'), tab = 'board', openTask = null, creating = false, adding = false, chatState = null;
+const painted = {};
+
+function toast(text) {
+  document.querySelectorAll('.toast').forEach((e) => e.remove());
+  const el = h('div', { class: 'toast' }, text);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 4200);
+}
+// Inside the app the page calls the core directly (window.memokuly, see app/preload.js); in a
+// browser tab it goes through the local server.
+const APP = window.memokuly || null;
+async function api(path, body) {
+  let j;
+  if (APP) j = await APP.call(path, body === undefined ? null : body);
+  else {
+    const r = await fetch(`/api/${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-token': TOKEN, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    j = await r.json();
+  }
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+async function act(path, body = {}, okText = null) {
+  try { const r = await api(path, body); if (okText || r.message) toast(okText || r.message); await refresh(); return true; } catch (e) { toast(e.message); return false; }
+}
+const P = () => state.projects.find((p) => p.slug === current) || state.projects[0] || null;
+const field = (label, input, hint) => h('label', {}, label, input, hint ? h('span', { class: 'hint' }, hint) : null);
+const num = (n) => Number(n || 0).toLocaleString();
+
+// Re-renders a block only when its data changed, so typing in a form is never wiped by the poll.
+function paint(id, key, build, parent = 'center') {
+  let box = $(id);
+  if (!box) { box = h('section', { id }); $(parent).append(box); }
+  const k = JSON.stringify(key);
+  if (painted[id] === k) return;
+  painted[id] = k;
+  box.replaceChildren(...[build()].flat(Infinity).filter(Boolean));
+}
+function clearCenter() {
+  $('center').replaceChildren();
+  for (const id of Object.keys(painted)) if (!['sideBox', 'barBox', 'msgBox'].includes(id)) delete painted[id];
+}
+function select(slug) { current = slug; localStorage.setItem('memokuly.project', slug); openTask = null; adding = false; creating = false; chatState = null; clearCenter(); render(); refreshChat(); }
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('memokuly.theme', next);
+}
+function sidebar() {
+  return [h('div', { class: 'logo' }, 'Memokuly', h('span', { class: 'grow' }), h('button', { class: 'small', title: t('theme'), onclick: toggleTheme }, '◐')),
+    h('h2', { style: 'padding:0 8px' }, t('projects')),
+    state.projects.map((p) => h('div', { class: `proj${p.slug === current && !creating ? ' sel' : ''}`, onclick: () => select(p.slug) },
+      h('div', { class: 'top' }, h('span', { class: `dot${p.orchestrating || p.elsewhere ? ' on' : ''}` }), h('span', { class: 'name' }, p.name), p.inbox.length ? h('span', { class: 'count' }, p.inbox.length) : null, h('span', { class: 'soft' }, `${p.progress}%`)),
+      h('div', { class: 'bar' }, h('i', { style: `width:${p.progress}%` })))),
+    h('span', { class: 'grow' }), h('button', { class: creating ? 'primary' : '', onclick: () => { creating = true; clearCenter(); render(); } }, t('newProject'))];
+}
+
+// A folder comes from the system's folder window in the app, or from a typed path in a browser tab.
+async function askFolder(typed) {
+  if (APP) return APP.pickFolder();
+  const dir = typed.value.trim();
+  if (!dir) typed.focus();
+  return dir || null;
+}
+async function addProject(dir) {
+  try { const r = await api('projects', { path: dir }); await refresh(); select(r.message); } catch (e) { toast(e.message); }
+}
+
+// The screen that adds projects: a short guide, the folders where projects live, what is in them.
+function home() {
+  const typed = APP ? null : h('input', { placeholder: 'C:\\code' });
+  const kinds = { git: 'kindGit', code: 'kindCode', folder: 'kindFolder' };
+  return h('div', { style: 'display:grid;gap:16px;max-width:860px' },
+    h('div', { class: 'row' }, h('span', { style: 'font-size:26px;font-weight:750' }, t('addTitle')), h('span', { class: 'grow' }),
+      state.projects.length ? h('button', { onclick: () => { creating = false; clearCenter(); render(); } }, t('back')) : null),
+    h('div', { class: 'card' }, h('h2', {}, t('how')), h('ol', { class: 'steps' }, ['step1', 'step2', 'step3', 'step4'].map((k) => h('li', {}, t(k))))),
+    h('div', { class: 'card', style: 'display:grid;gap:10px' },
+      typed ? field(t('rootPath'), typed) : null,
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', onclick: async () => { const dir = await askFolder(typed); if (dir) act('roots-add', { path: dir }); } }, t('pickRoot')),
+        h('button', { onclick: async () => { const dir = await askFolder(typed); if (dir) addProject(dir); } }, t('pickOne')))),
+    h('h2', { style: 'margin:6px 0 0' }, t('myFolders')),
+    !state.roots.length ? h('div', { class: 'soft' }, t('noRoots')) : null,
+    state.roots.map((r) => h('div', { class: 'card' },
+      h('div', { class: 'row', style: 'margin-bottom:6px' }, h('b', { class: 'mono grow' }, r.path), h('button', { class: 'small ghost', onclick: () => act('roots-remove', { path: r.path }) }, t('remove'))),
+      !r.exists ? h('div', { class: 'soft' }, t('goneRoot')) : !r.found.length ? h('div', { class: 'soft' }, t('nothingNew')) : null,
+      r.found.map((f) => h('div', { class: 'found' }, h('span', { class: 'grow' }, f.name), h('span', { class: 'badge' }, t(kinds[f.kind])),
+        h('button', { class: 'small primary', onclick: () => addProject(f.path) }, t('addOne')))))));
+}
+
+// A project without a goal asks for one right at the top.
+function goalBox(p) {
+  const input = h('textarea', { placeholder: t('goalHint'), style: 'min-height:70px' });
+  return h('div', { class: 'card', style: 'display:grid;gap:8px' }, h('b', {}, t('goalAsk')), input,
+    h('div', {}, h('button', { class: 'primary', onclick: () => { if (input.value.trim()) act(`set/${p.slug}`, { values: { goal: input.value.trim() } }); else input.focus(); } }, t('saveGoal'))));
+}
+
+function head(p) {
+  const badge = p.orchestrating ? h('span', { class: 'badge run' }, t('running')) : p.elsewhere ? h('span', { class: 'badge run' }, t('elsewhere')) : p.state === 'done' ? h('span', { class: 'badge run' }, t('done')) : h('span', { class: 'badge' }, t('idle'));
+  return h('div', { style: 'display:grid;gap:10px' },
+    h('div', { class: 'row' }, h('span', { style: 'font-size:26px;font-weight:750' }, p.name), badge, h('span', { class: 'grow' }),
+      p.orchestrating || p.elsewhere ? h('button', { class: 'danger', onclick: () => act(`stop/${p.slug}`) }, `■ ${t('stop')}`)
+        : [h('button', { title: t('planWhy'), onclick: () => act(`plan/${p.slug}`), disabled: !p.exists || !p.goal }, t('planOnly')), h('button', { class: 'primary', onclick: () => act(`start/${p.slug}`), disabled: !p.exists }, `▶ ${t('start')}`)]),
+    h('div', { class: 'soft mono' }, p.path),
+    p.goal ? h('div', {}, p.goal) : goalBox(p),
+    h('div', { class: 'row' }, h('div', { class: 'bar grow' }, h('i', { style: `width:${p.progress}%` })), h('b', {}, `${p.progress}%`), h('span', { class: 'soft' }, `${num(p.tokens)} ${t('tokens')}`)),
+    !p.exists ? h('div', { class: 'alert bad' }, t('missing')) : !p.git ? h('div', { class: 'soft' }, t('noGit')) : null,
+    p.state === 'done' && p.branch ? h('div', {}, `${t('result')} `, h('span', { class: 'mono' }, p.branch)) : null,
+    p.ended && !p.orchestrating ? h('div', { class: 'soft' }, `${t('lastRun')} ${p.ended.status}${p.ended.error ? ` (${p.ended.error})` : ''}`) : null,
+    h('div', { class: 'tabs' }, [['board', 'tabBoard'], ['activity', 'tabActivity'], ['settings', 'tabSettings']].map(([id, label]) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; clearCenter(); render(); } }, t(label)))));
+}
+
+function approvalsBox(list) {
+  return list.map((a) => h('div', { class: 'alert bad' }, h('b', {}, `${t('approvals')} · ${a.kind}${a.agent ? ` · ${a.agent}` : ''}${a.project ? ` · ${a.project}` : ''}`), h('pre', { class: 'mono' }, a.command),
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => act('approval', { id: a.id, allow: true }) }, t('allow')), h('button', { onclick: () => act('approval', { id: a.id, allow: false }) }, t('deny')))));
+}
+
+function inboxBox(p) {
+  if (!p.inbox.length) return null;
+  return h('div', { style: 'display:grid;gap:8px' }, h('h2', {}, `${t('inbox')} (${p.inbox.length})`), p.inbox.map((i) => {
+    const input = h('input', { placeholder: i.kind === 'review' ? t('reason') : t('answerHint') });
+    const send = (path) => act(`${path}/${p.slug}`, { task: i.task, text: input.value.trim() });
+    const buttons = i.scope === 'project' ? [h('button', { class: 'primary', onclick: () => act(`resume/${p.slug}`) }, t('resume'))]
+      : i.kind === 'review' ? [input, h('button', { class: 'primary', onclick: () => send('approve') }, t('approve')), h('button', { onclick: () => send('return') }, t('sendBack'))]
+        : [input, h('button', { class: 'primary', onclick: () => send('answer') }, t('answer'))];
+    return h('div', { class: 'alert warn' }, h('div', { class: 'row' }, h('b', {}, i.task || p.name), h('span', { class: 'badge warn' }, i.kind), i.title ? h('span', {}, i.title) : null), h('pre', {}, i.text),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, buttons));
+  }));
+}
+
+function taskForm(p) {
+  const f = { title: h('input', {}), body: h('textarea', {}), acceptance: h('textarea', {}), complexity: h('select', {}, ...['low', 'medium', 'high'].map((v) => h('option', { value: v, selected: v === 'medium' }, v))) };
+  return h('div', { class: 'card', style: 'display:grid;gap:8px;margin-bottom:10px' }, field(t('title'), f.title), field(t('details'), f.body), field(t('criteria'), f.acceptance), field(t('complexity'), f.complexity),
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
+      if (await act(`tasks/${p.slug}`, { title: f.title.value, body: f.body.value, complexity: f.complexity.value, acceptance: f.acceptance.value.split('\n') })) { adding = false; delete painted.board; render(); }
+    } }, t('add')), h('button', { onclick: () => { adding = false; render(); } }, t('cancel'))));
+}
+
+function boardBox(p) {
+  const live = new Set(p.running.map((m) => m.task));
+  const cols = [['todo', 'todo'], ['doing', 'doing'], ['review', 'reviewCol'], ['done', 'doneCol'], ['blocked', 'blocked']];
+  return h('div', {}, h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'small', onclick: () => { adding = !adding; render(); } }, t('addTask')), !p.tasks.length && !adding ? h('span', { class: 'soft' }, t('noTasks')) : null),
+    adding ? taskForm(p) : null,
+    h('div', { class: 'board' }, cols.map(([status, label]) => {
+      const tasks = p.tasks.filter((x) => x.status === status);
+      return h('div', { class: 'col' }, h('h3', {}, h('span', {}, t(label)), h('span', {}, tasks.length)), tasks.map((x) => h('div', { class: `task${x.needs ? ' needs' : live.has(x.id) ? ' live' : ''}`, onclick: () => { openTask = x.id; render(); } },
+        h('div', { class: 'id' }, h('span', {}, `${x.id} · ${x.complexity}`), x.owner ? h('span', {}, `@${x.owner}`) : null),
+        h('div', {}, x.title),
+        h('div', { class: 'row', style: 'gap:5px' }, x.needs ? h('span', { class: 'badge warn' }, t('needsYou')) : null, x.merged ? h('span', { class: 'badge' }, t('merged')) : null,
+          x.after.length ? h('span', { class: 'badge' }, `${t('after')} ${x.after.join(', ')}`) : null))));
+    })));
+}
+
+function activityBox(p) {
+  if (!p.events.length) return h('div', { class: 'soft' }, t('noActivity'));
+  const skip = new Set(['type', 'at', 'project']);
+  return h('div', { class: 'log card' }, p.events.map((e) => h('div', {},
+    h('span', { class: 'soft' }, new Date(e.at).toLocaleTimeString()), h('span', { class: 'mono' }, e.type),
+    h('span', { class: 'soft' }, Object.entries(e).filter(([k, v]) => !skip.has(k) && v !== null && v !== '').map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join('  ')))));
+}
+
+function settingsBox(p) {
+  const who = { agent: 'rAgent', human: 'rHuman', none: 'rNone' };
+  const f = { goal: h('textarea', { placeholder: t('goalHint'), value: p.goal, style: 'min-height:110px' }), verify: h('input', { value: p.verify, placeholder: t('verifyHint') }), setup: h('input', { value: p.setup, placeholder: t('setupHint') }),
+    concurrency: h('input', { type: 'number', min: 1, max: 12, value: p.config.concurrency }), rounds: h('input', { type: 'number', min: 1, max: 100, value: p.config.rounds }),
+    review: h('select', {}, ...['agent', 'human', 'none'].map((v) => h('option', { value: v, selected: p.config.review === v }, t(who[v])))), tokenBudget: h('input', { type: 'number', min: 0, value: p.config.tokenBudget || '' }) };
+  return h('div', { class: 'card', style: 'display:grid;gap:12px;max-width:820px' }, field(t('goal'), f.goal),
+    h('details', {}, h('summary', {}, t('advanced')),
+      h('div', { style: 'display:grid;gap:12px;margin-top:10px' }, field(t('verify'), f.verify, t('verifyWhy')), field(t('setup'), f.setup, t('setupWhy')), field(t('review'), f.review, t('reviewWhy')),
+        field(t('concurrency'), f.concurrency, t('concurrencyWhy')), field(t('rounds'), f.rounds, t('roundsWhy')), field(t('budget'), f.tokenBudget, t('budgetWhy')))),
+    h('div', {}, h('button', { class: 'primary', onclick: () => act(`set/${p.slug}`, { values: Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])) }, t('saved')) }, t('save'))));
+}
+
+function drawer(p) {
+  const x = p.tasks.find((k) => k.id === openTask);
+  if (!x) return null;
+  const input = h('input', { placeholder: t('commentHint') });
+  return h('div', { class: 'drawer' },
+    h('div', { class: 'row' }, h('b', { style: 'font-size:17px;flex:1' }, `${x.id} · ${x.title}`), h('button', { class: 'small', onclick: () => { openTask = null; render(); } }, t('close'))),
+    h('div', { class: 'row' }, h('span', { class: 'badge' }, x.status), h('span', { class: 'badge' }, x.complexity), x.owner ? h('span', { class: 'badge' }, `@${x.owner}`) : null, x.branch ? h('span', { class: 'badge mono' }, x.branch) : null,
+      x.attempts ? h('span', { class: 'badge' }, `${x.attempts} ${t('attempts')}`) : null, x.returns ? h('span', { class: 'badge' }, `${x.returns} ${t('returns')}`) : null),
+    x.needs ? h('div', { class: 'alert warn' }, h('b', {}, `${t('needsYou')}: ${x.needs.kind}`), h('pre', {}, x.needs.text)) : null,
+    x.body ? h('pre', {}, x.body) : null,
+    x.acceptance.length ? h('div', {}, h('h2', {}, t('criteriaShort')), h('ul', { style: 'margin:0;padding-left:18px' }, x.acceptance.map((a) => h('li', {}, a)))) : null,
+    h('div', {}, h('h2', {}, t('comments')), x.comments.map((c) => h('div', { class: 'comment' }, h('div', { class: 'soft' }, `${c.by} · ${new Date(c.at).toLocaleString()}`), h('pre', {}, c.text)))),
+    h('div', { class: 'row', style: 'flex-wrap:nowrap' }, input, h('button', { onclick: () => act(`comment/${p.slug}`, { task: x.id, text: input.value }) }, t('comment'))));
+}
+
+// The strip at the bottom: every agent working right now, in any project.
+function bar() {
+  const all = state.projects.flatMap((p) => p.running.map((m) => ({ ...m, project: p.name, slug: p.slug })));
+  const waiting = state.approvals.length ? h('span', { class: 'badge warn' }, `${state.approvals.length} · ${t('pending')}`) : null;
+  if (!all.length) return [h('span', { class: 'dot' }), h('span', { class: 'soft' }, t('nobody')), waiting];
+  return [h('span', { class: 'dot on' }), all.map((m) => h('div', { class: 'now', onclick: () => select(m.slug), style: 'cursor:pointer' },
+    h('b', {}, m.agent), ` · ${m.project}${m.task ? ` · ${m.task}` : ''} · `, h('span', { class: 'soft' }, `${m.kind} · ${m.text || `round ${m.rounds + 1}`}${m.tool ? ` · ${m.tool}` : ''}`))), waiting];
+}
+
+function render() {
+  const p = P();
+  if (p && !current) current = p.slug;
+  if (p && !state.projects.some((x) => x.slug === current)) current = p.slug;
+  paint('sideBox', [state.projects.map((x) => [x.slug, x.name, x.progress, x.orchestrating, x.elsewhere, x.inbox.length]), current, creating], sidebar, 'side');
+  $('sideBox').style.cssText = 'display:flex;flex-direction:column;gap:6px;flex:1';
+  paint('barBox', [state.projects.map((x) => x.running), state.approvals.length], bar, 'bar');
+  $('barBox').style.cssText = 'display:flex;gap:10px;align-items:center';
+  $('chat').style.visibility = p && !creating ? 'visible' : 'hidden';
+  if (creating || !p) { paint('home', [state.roots, state.projects.length], home); return; }
+  paint('head', [p.slug, p.name, p.goal, p.state, p.progress, p.tokens, p.orchestrating, p.elsewhere, p.exists, p.git, p.ended, tab], () => head(p));
+  paint('approvals', state.approvals, () => approvalsBox(state.approvals));
+  if (tab === 'board') {
+    paint('inbox', [p.slug, p.inbox], () => inboxBox(p));
+    paint('board', [p.slug, p.tasks.map((x) => [x.id, x.title, x.status, x.owner, x.needs && x.needs.kind, x.merged, x.after]), p.running.map((m) => m.task), adding], () => boardBox(p));
+  } else if (tab === 'activity') paint('activity', [p.slug, p.events.length && p.events[0].at], () => activityBox(p));
+  else paint('settings', [p.slug, p.goal, p.verify, p.setup, p.config], () => settingsBox(p));
+  paint('drawer', [p.slug, openTask, openTask && p.tasks.find((k) => k.id === openTask)], () => drawer(p));
+}
+
+// ---------- chat ----------
+function renderChat() {
+  const c = chatState;
+  if (!c) return;
+  $('chatName').textContent = c.agent ? c.agent.name : t('noChat');
+  $('chatSkill').textContent = c.agent && c.agent.skill ? `· ${c.agent.skill}` : '';
+  $('chatDot').className = `dot${c.busy ? ' on' : ''}`;
+  $('chatSend').disabled = c.busy || !c.agent;
+  const before = painted.msgBox;
+  paint('msgBox', [current, c.messages.length, c.busy, c.partial, c.tool], () => [
+    !c.messages.length && !c.busy ? h('div', { class: 'soft' }, t('chatEmpty')) : null,
+    c.messages.map((m) => h('div', { class: `msg ${m.role === 'user' ? 'user' : m.role === 'error' ? 'error' : ''}` }, h('pre', {}, m.text))),
+    c.busy ? h('div', { class: 'msg typing' }, h('pre', {}, c.partial || `${t('thinking')}${c.tool ? ` (${c.tool})` : ''}`)) : null,
+  ], 'msgs');
+  $('msgBox').style.cssText = 'display:flex;flex-direction:column;gap:10px';
+  if (before !== painted.msgBox) $('msgs').scrollTop = $('msgs').scrollHeight;
+}
+async function refreshChat() {
+  const p = state && P();
+  if (!p || creating) return;
+  try { const slug = p.slug; const c = await api(`chat/${slug}`); if (slug === current) { chatState = c; renderChat(); } } catch { /* shown by the main poll */ }
+}
+async function sendChat() {
+  const input = $('chatInput');
+  const text = input.value.trim();
+  if (!text || !P()) return;
+  try { await api(`chat/${P().slug}`, { text }); input.value = ''; input.style.height = ''; await refreshChat(); } catch (e) { toast(e.message); }
+}
+
+async function refresh() {
+  try { state = await api('state'); render(); } catch (e) { toast(e.message); }
+}
+
+$('chatSend').textContent = t('send');
+$('chatReset').textContent = t('clear');
+$('chatInput').placeholder = t('chatHint');
+$('chatForm').onsubmit = (e) => { e.preventDefault(); sendChat(); };
+$('chatInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } };
+$('chatInput').oninput = (e) => { e.target.style.height = ''; e.target.style.height = `${Math.min(160, e.target.scrollHeight)}px`; };
+$('chatReset').onclick = async () => { try { await api(`chat-reset/${P().slug}`, {}); await refreshChat(); } catch (e) { toast(e.message); } };
+document.documentElement.lang = PT ? 'pt-BR' : 'en';
+refresh().then(refreshChat);
+setInterval(refresh, 2000);
+setInterval(refreshChat, 1200);
+</script>
+</body>
+</html>

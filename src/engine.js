@@ -18,11 +18,16 @@ const MCP_DIR = path.join(__dirname, '..', 'mcp');
 
 const claudeExe = () => process.env.CLAUDE_EXE || 'claude';
 const codexExe = () => process.env.CODEX_EXE || 'codex';
-const mcpEntry = (script, args) => ({ command: process.execPath, args: [script, ...args], env: { MEMOKULY_CORE_HOME: store.home() } });
+// Inside the app process.execPath is Electron; ELECTRON_RUN_AS_NODE makes it behave as Node for
+// the MCP servers, so they do not open app windows of their own.
+const nodeEnv = () => ({ MEMOKULY_CORE_HOME: store.home(), ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) });
+const mcpEntry = (script, args) => ({ command: process.execPath, args: [script, ...args], env: nodeEnv() });
 
 // Writes the per-run config files Claude Code reads: system prompt, MCP servers and settings.
-function writeClaudeConfig({ key, agent, system, guardPipe }) {
-  const dir = path.join(store.home(), 'run-config');
+// With runDir (a mission inside a project) they live in the agent's own run folder and are removed
+// with it; without one they fall back to <home>/run-config.
+function writeClaudeConfig({ key, agent, system, guardPipe, runDir }) {
+  const dir = runDir || path.join(store.home(), 'run-config');
   fs.mkdirSync(dir, { recursive: true });
   const name = String(key).replace(/[^a-z0-9-]/gi, '_');
   const files = {
@@ -65,7 +70,7 @@ function codexCommand(opts) {
     ...(opts.addDirs || []).flatMap((d) => ['--add-dir', d]),
     '-c', `mcp_servers.orchestrator.command=${toml(process.execPath)}`,
     '-c', `mcp_servers.orchestrator.args=${toml([path.join(MCP_DIR, 'server.js'), '--agent', agent.id, '--key', key])}`,
-    '-c', `mcp_servers.orchestrator.env={MEMOKULY_CORE_HOME=${toml(store.home())}}`,
+    '-c', `mcp_servers.orchestrator.env={${Object.entries(nodeEnv()).map(([k, v]) => `${k}=${toml(v)}`).join(',')}}`,
     '-c', 'mcp_servers.orchestrator.default_tools_approval_mode="approve"',
     ...(model && model !== 'default' ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort=${toml(effort)}`] : []),
     '-c', `developer_instructions=${toml(system)}`];
@@ -81,9 +86,47 @@ function fitCommandLine(exe, args, system, prompt) {
   const quote = (a) => (a && !/[ \t"]/.test(a) ? a : `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`);
   const length = (list) => [exe, ...list].map(quote).join(' ').length;
   const i = args.findIndex((a) => a.startsWith('developer_instructions='));
-  if (i < 1 || length(args) <= COMMAND_LINE_LIMIT) return { exe, args, stdin: prompt };
+  // A line break cannot travel through cmd.exe at all, so on Windows a prompt with one goes to stdin too.
+  const fits = length(args) <= COMMAND_LINE_LIMIT && !(process.platform === 'win32' && /[\r\n]/.test(system));
+  if (i < 1 || fits) return { exe, args, stdin: prompt };
   const rest = args.filter((_, k) => k !== i && k !== i - 1);
   return { exe, args: rest, stdin: `<system_instructions>\n${system}\n</system_instructions>\n\n${prompt}` };
+}
+
+// ---------- starting the process on Windows ----------
+// "claude" and "codex" are usually npm shims (.cmd files), which only cmd.exe can run. Handing
+// the arguments to a shell as they are breaks on the first path with a space and lets an
+// argument be read as a command, so the program is resolved first: a real .exe is started
+// directly, and a shim goes through cmd.exe with every argument quoted and escaped.
+const WIN_META = /([()\][%!^"`<>&|;, *?])/g;
+
+function resolveWindowsExe(exe) {
+  if (/\.(exe|com|cmd|bat)$/i.test(exe)) return exe;
+  const exts = (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  const folders = /[\\/]/.test(exe) ? [''] : (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of folders) {
+    for (const ext of exts) {
+      const file = dir ? path.join(dir, exe + ext) : exe + ext;
+      if (fs.existsSync(file)) return file;
+    }
+  }
+  return exe;
+}
+
+// One argument as cmd.exe must see it so the program receives it unchanged. A batch file reads
+// its line twice, hence the second round of escaping.
+function windowsArg(arg, batch) {
+  let s = String(arg).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1');
+  s = `"${s}"`.replace(WIN_META, '^$1');
+  return batch ? s.replace(WIN_META, '^$1') : s;
+}
+
+function start(exe, args, options) {
+  if (process.platform !== 'win32') return spawn(exe, args, options);
+  const file = resolveWindowsExe(exe);
+  if (!/\.(cmd|bat)$/i.test(file)) return spawn(file, args, options);
+  const line = [file.replace(WIN_META, '^$1'), ...args.map((a) => windowsArg(a, true))].join(' ');
+  return spawn(process.env.comspec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { ...options, windowsVerbatimArguments: true });
 }
 
 function lineReader(stream, onLine) {
@@ -198,7 +241,7 @@ function command(opts) {
 function runOnce(opts, emit) {
   const codex = opts.agent.engine === 'codex';
   const cmd = command(opts);
-  const child = spawn(cmd.exe, cmd.args, { cwd: opts.cwd, windowsHide: true, shell: process.platform === 'win32' && !/\.exe$/i.test(cmd.exe) });
+  const child = start(cmd.exe, cmd.args, { cwd: opts.cwd, windowsHide: true, env: { ...process.env, ...(opts.env || {}) } });
   const state = newState();
   const done = new Promise((resolve) => {
     lineReader(child.stdout, (e) => { try { (codex ? codexEvent : claudeEvent)(state, e, emit); } catch { /* bad event */ } });
@@ -221,7 +264,7 @@ function runOnce(opts, emit) {
   return { done, stop: () => { state.stopped = true; kill(child); }, state };
 }
 
-// opts: { agent, key, cwd, system, prompt, session, addDirs, model, effort, guardPipe }
+// opts: { agent, key, cwd, system, prompt, session, addDirs, model, effort, guardPipe, runDir, env }
 // A rate-limited model is marked exhausted and the same turn is retried once on the reserve model.
 function run(opts, emit = () => {}) {
   let current = runOnce(opts, emit);
@@ -242,4 +285,4 @@ function run(opts, emit = () => {}) {
 // The resumed session no longer exists (deleted, or from the other engine): retry without resuming.
 const lostSession = (result) => /No conversation found|no rollout found|session not found|thread not found|Could not find/i.test(`${result.error || ''} ${result.stderr || ''}`);
 
-module.exports = { run, command, claudeCommand, codexCommand, fitCommandLine, COMMAND_LINE_LIMIT, claudeEvent, codexEvent, newState, liveTotal, lineReader, lostSession, kill };
+module.exports = { start, resolveWindowsExe, windowsArg, run, command, claudeCommand, codexCommand, fitCommandLine, COMMAND_LINE_LIMIT, claudeEvent, codexEvent, newState, liveTotal, lineReader, lostSession, kill };

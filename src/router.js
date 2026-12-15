@@ -5,7 +5,9 @@
 // Rules, in order:
 //   1. An agent with an explicit model always gets that model.
 //   2. Otherwise the task complexity picks the model from the routing table.
-//   3. A model marked as exhausted (usage limit hit) is swapped for the reserve model until
+//   3. A task that already failed climbs one tier per failed attempt (boost): a cheap model
+//      gets the first try, a stronger one gets the retry.
+//   4. A model marked as exhausted (usage limit hit) is swapped for the reserve model until
 //      its cooldown ends. Trying again costs nothing: a limited model answers immediately.
 const fs = require('fs');
 const path = require('path');
@@ -52,12 +54,16 @@ function effective(model, cfg = config()) {
   return model !== cfg.reserve && isExhausted(model) ? cfg.reserve : model;
 }
 
-function pick({ agent = {}, task = null, mode = 'mission' } = {}, cfg = config()) {
+const TIERS = ['low', 'medium', 'high'];
+
+function pick({ agent = {}, task = null, mode = 'mission', boost = 0 } = {}, cfg = config()) {
   let model = agent.model && agent.model !== 'default' ? agent.model : null;
   let reason = 'agent setting';
   if (!model && task) {
-    model = cfg.table[task.complexity] || cfg.table.medium;
-    reason = `task complexity: ${task.complexity || 'medium'}`;
+    const asked = task.complexity || 'medium';
+    const tier = TIERS[Math.min(TIERS.length - 1, Math.max(0, TIERS.indexOf(asked)) + Math.max(0, Number(boost) || 0))];
+    model = cfg.table[tier] || cfg.table.medium;
+    reason = `task complexity: ${asked}${tier !== asked ? `, raised to ${tier} after ${boost} failed attempt(s)` : ''}`;
   }
   if (model && !SAFE_ID.test(model)) throw new Error(`Unsafe model id: ${model}`);
   const chosen = model || 'default';
