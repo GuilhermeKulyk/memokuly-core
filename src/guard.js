@@ -1,0 +1,163 @@
+'use strict';
+// Permission guard for agent runs.
+//
+// Heavy actions (deleting files, touching databases, deploying, pushing) never run silently:
+// Claude Code asks the guard MCP server (mcp/guard.js) through --permission-prompt-tool, the
+// server forwards the request over a local pipe to the host process, and the host decides
+// (a UI prompt, a CLI prompt, or a policy). No answer within the timeout means "deny".
+const net = require('net');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+
+const ANSWER_MS = 10 * 60 * 1000;
+
+const KINDS = [
+  ['Delete files or history', ['rm', 'rmdir', 'del', 'erase', 'rd', 'unlink', 'shred', 'Remove-Item', 'ri', 'Clear-Content', 'git clean', 'git reset', 'git rm']],
+  ['Database access', ['mysql', 'mariadb', 'psql', 'pg_restore', 'mongo', 'mongosh', 'mongorestore', 'redis-cli', 'sqlite3', 'sqlcmd', 'prisma', 'npx prisma', 'drizzle-kit', 'npx drizzle-kit', 'sequelize', 'knex', 'supabase']],
+  ['Server or production', ['ssh', 'scp', 'sftp', 'rsync', 'git push', 'vercel', 'netlify', 'flyctl', 'fly', 'heroku', 'railway', 'wrangler', 'kubectl', 'helm', 'terraform', 'pm2', 'systemctl', 'aws', 'gcloud', 'az', 'doctl', 'docker rm', 'docker rmi', 'docker system', 'docker volume', 'docker compose', 'docker-compose']],
+];
+const HEAVY = 'Heavy action';
+
+const rulesFor = (commands) => commands.flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]);
+const ASK_RULES = KINDS.flatMap(([, commands]) => rulesFor(commands));
+
+// "permissions" block for the Claude Code settings file. Without full access every heavy command
+// goes to the prompt; with full access nothing is asked (the agent is trusted).
+const permissionsFor = (fullAccess) => (fullAccess ? {} : { ask: ASK_RULES });
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function kindOf(command) {
+  const text = String(command || '');
+  for (const [label, commands] of KINDS) {
+    for (const c of commands) {
+      if (new RegExp(`(?:^|[\\s;&|(])${escapeRe(c)}(?=\\s|$)`, 'i').test(text)) return label;
+    }
+  }
+  return HEAVY;
+}
+
+// ---------- free push ----------
+// A push without force to a "work" branch (configurable; default: "test" and ticket branches like
+// t12 or t12-short-name) is allowed without a prompt. What matters is the destination. Main,
+// force pushes, deletes, --all, --tags and pushes without an explicit destination still ask.
+const DEFAULT_FREE_BRANCHES = /^(?:test|t\d+(?:-[\w.-]+)?)$/;
+const PUSH_FLAGS = new Set(['-u', '--set-upstream', '-q', '--quiet', '-v', '--verbose', '--progress', '--no-progress', '--porcelain', '-n', '--dry-run', '--atomic']);
+
+function isFreePushWords(words, branches = DEFAULT_FREE_BRANCHES) {
+  let i = 1;
+  if (words[0] !== 'git') return false;
+  if (words[i] === '-C') i += 2;
+  if (words[i] !== 'push') return false;
+  const targets = [];
+  for (const w of words.slice(i + 1)) {
+    if (!w.startsWith('-')) targets.push(w);
+    else if (!PUSH_FLAGS.has(w)) return false;
+  }
+  const [remote, ...refs] = targets;
+  if (!refs.length || !/^\w[\w.-]*$/.test(remote) || /^(live|prod)/i.test(remote)) return false;
+  return refs.every((r) => {
+    const m = /^(?:([A-Za-z0-9][\w./~^-]*):)?(?:refs\/heads\/)?([\w./-]+)$/.exec(r);
+    return !!m && branches.test(m[2]);
+  });
+}
+
+// A single plain command: no quotes, variables, redirection or chaining.
+function isFreePush(command, branches) {
+  if (typeof command !== 'string') return false;
+  const text = command.trim();
+  if (!text || /[;&|<>`$()\n\r{}\\"'*?[\]!]/.test(text)) return false;
+  return isFreePushWords(text.split(/\s+/), branches);
+}
+
+// ---------- pipe ----------
+
+function newPipePath() {
+  const id = `${process.pid}-${crypto.randomBytes(8).toString('hex')}`;
+  return process.platform === 'win32' ? `\\\\.\\pipe\\agent-orchestrator-guard-${id}` : path.join(os.tmpdir(), `agent-orchestrator-guard-${id}.sock`);
+}
+
+// Client side, used by mcp/guard.js. No host, error or silence: denied.
+function askPipe(pipe, request, timeoutMs = ANSWER_MS + 60 * 1000) {
+  return new Promise((resolve) => {
+    if (!pipe) { resolve(false); return; }
+    let buffer = '';
+    let settled = false;
+    let socket = null;
+    const settle = (allow) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (socket) socket.destroy();
+      resolve(allow);
+    };
+    const timer = setTimeout(() => settle(false), timeoutMs);
+    socket = net.connect(pipe, () => socket.write(`${JSON.stringify(request)}\n`));
+    socket.setEncoding('utf8');
+    socket.on('data', (data) => {
+      buffer += data;
+      const end = buffer.indexOf('\n');
+      if (end < 0) return;
+      try { settle(JSON.parse(buffer.slice(0, end)).allow === true); } catch { settle(false); }
+    });
+    socket.on('error', () => settle(false));
+    socket.on('close', () => settle(false));
+  });
+}
+
+// Host side. onAsk({ id, key, kind, command, description }) is called for every request that is
+// not allowed by policy; answer it with guard.answer(id, true|false).
+function createGuard({ onAsk = () => {}, onCancel = () => {}, answerMs = ANSWER_MS, freeBranches = DEFAULT_FREE_BRANCHES, pipe = newPipePath() } = {}) {
+  let server = null;
+  let nextId = 1;
+  const open = new Map();
+
+  function handle(socket, request) {
+    const input = request.input || {};
+    if (isFreePush(input.command, freeBranches)) { socket.end(`${JSON.stringify({ allow: true })}\n`); return; }
+    const id = nextId++;
+    const finish = (allow) => {
+      if (!open.has(id)) return;
+      open.delete(id);
+      clearTimeout(timer);
+      if (!socket.destroyed) socket.end(`${JSON.stringify({ allow })}\n`);
+    };
+    const timer = setTimeout(() => { finish(false); onCancel(id); }, answerMs);
+    open.set(id, finish);
+    socket.on('close', () => { if (open.has(id)) { finish(false); onCancel(id); } });
+    const command = typeof input.command === 'string' ? input.command : JSON.stringify(input, null, 2);
+    onAsk({ id, key: request.key, tool: request.tool, kind: kindOf(command), command, description: input.description || '' });
+  }
+
+  return {
+    pipe,
+    start() {
+      return new Promise((resolve, reject) => {
+        server = net.createServer((socket) => {
+          let buffer = '';
+          let asked = false;
+          socket.setEncoding('utf8');
+          socket.on('error', () => {});
+          socket.on('data', (data) => {
+            buffer += data;
+            const end = buffer.indexOf('\n');
+            if (asked || end < 0) return;
+            asked = true;
+            try { handle(socket, JSON.parse(buffer.slice(0, end))); } catch { socket.destroy(); }
+          });
+        });
+        server.once('error', reject);
+        server.listen(pipe, () => resolve(pipe));
+      });
+    },
+    answer(id, allow) { const f = open.get(id); if (f) f(allow === true); },
+    isOpen: (id) => open.has(id),
+    stop() {
+      for (const f of [...open.values()]) f(false);
+      return new Promise((resolve) => (server ? server.close(() => resolve()) : resolve()));
+    },
+  };
+}
+
+module.exports = { ANSWER_MS, KINDS, HEAVY, ASK_RULES, DEFAULT_FREE_BRANCHES, permissionsFor, kindOf, isFreePush, isFreePushWords, newPipePath, askPipe, createGuard };

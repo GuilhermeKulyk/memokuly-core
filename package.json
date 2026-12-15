@@ -1,0 +1,19 @@
+{
+  "name": "agent-orchestrator",
+  "version": "0.1.0",
+  "description": "Run coding agents (Claude Code, Codex) on tasks round after round, with model routing, an MCP task server and a permission guard for heavy commands.",
+  "license": "MIT",
+  "author": "Guilherme Kulyk",
+  "main": "src/missions.js",
+  "bin": { "orchestrator": "bin/orchestrator.js" },
+  "files": ["src", "mcp", "bin", "examples", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "demo": "node examples/basic/demo.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
