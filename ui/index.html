@@ -8,11 +8,11 @@
 <style>
   :root {
     --bg: #121214; --side: #0b0b0d; --panel: #1c1c20; --raise: #26262b; --line: #303036; --text: #eeeeea; --soft: #a09d95; --accent: #3ddc84; --accent-text: #06170d;
-    --warn: #f0b849; --warn-bg: #2f2710; --bad: #ff8577; --bad-bg: #371b18; --blue: #7aa7ff; color-scheme: dark;
+    --warn: #f0b849; --warn-bg: #2f2710; --bad: #ff8577; --bad-bg: #371b18; --blue: #7aa7ff; --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; color-scheme: dark;
   }
   :root[data-theme="light"] {
     --bg: #f5f4f1; --side: #eae8e2; --panel: #ffffff; --raise: #efede7; --line: #dcd9d0; --text: #1e1d1a; --soft: #6a665d; --accent: #1f9d57; --accent-text: #fff;
-    --warn: #a86a10; --warn-bg: #fff5da; --bad: #bf3526; --bad-bg: #fdeae7; --blue: #2f6fde; color-scheme: light;
+    --warn: #a86a10; --warn-bg: #fff5da; --bad: #bf3526; --bad-bg: #fdeae7; --blue: #2f6fde; --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; color-scheme: light;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -109,6 +109,24 @@
   .scene { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; background: var(--bg); }
   .scene video { max-height: 260px; max-width: 100%; border-radius: 8px; background: #000; justify-self: start; }
   .video { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 2px; cursor: default; }
+  .tile.go { cursor: pointer; } .tile.go:hover { border-color: var(--soft); }
+  .tile .n { font-size: 30px; font-weight: 750; line-height: 1.1; } .tile .l { color: var(--soft); font-size: 12.5px; }
+  .tile.hot { border-color: var(--warn); } .tile.hot .n { color: var(--text); }
+  .meter { height: 6px; border-radius: 99px; background: var(--raise); overflow: hidden; margin-top: 6px; } .meter > i { display: block; height: 100%; border-radius: 99px; background: var(--s1); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; } .seg button { border: 0; border-radius: 0; background: transparent; padding: 5px 14px; color: var(--soft); } .seg button.on { background: var(--raise); color: var(--text); font-weight: 650; }
+  .pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .pcard { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 8px; cursor: pointer; } .pcard:hover { border-color: var(--soft); }
+  .stack { display: flex; gap: 2px; height: 10px; border-radius: 4px; overflow: hidden; background: var(--raise); } .stack > i { display: block; height: 100%; min-width: 3px; }
+  .chartrow { display: grid; grid-template-columns: 130px minmax(0, 1fr) 54px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; } .chartrow > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chartrow > :last-child { text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--soft); margin-bottom: 6px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; border-bottom: 1px solid var(--line); } .bars > div { flex: 1; display: flex; align-items: flex-end; height: 100%; } .bars i { display: block; width: 100%; background: var(--s1); border-radius: 4px 4px 0 0; } .bars > div:hover i { filter: brightness(1.25); }
+  .axis { display: flex; justify-content: space-between; color: var(--soft); font-size: 11.5px; margin-top: 4px; }
+  .hbar { height: 10px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 2px; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #tip { position: fixed; z-index: 50; pointer-events: none; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; display: none; max-width: 280px; white-space: pre-line; }
+  @media (max-width: 1250px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two { grid-template-columns: minmax(0, 1fr); } }
   .shot { max-height: 460px; border-radius: 14px; border: 1px solid var(--line); justify-self: start; }
   @media (max-width: 1100px) { body { grid-template-columns: 210px minmax(0, 1fr); } #chat { display: none; } }
 </style>
@@ -248,6 +266,21 @@ Object.assign(STR, { chatHome: ['Talk about everything: ask how all the projects
 const chatSlug = () => (showHome && !creating && !showConn && state && state.projects.length ? '@home' : state && P() ? P().slug : null);
 Object.assign(STR, { kPerson: ['has something only you can do', 'tem algo que só você pode fazer'], yours: ['Only you can do this', 'Só você pode fazer isto'], didIt: ['I did it', 'Já fiz'], didHint: ['What you did, or what the agents need to know (never paste a password or a key here)', 'O que você fez, ou o que os agentes precisam saber (nunca cole senha ou chave aqui)'],
   always: ['Always allow in this project', 'Sempre permitir neste projeto'], rulesTitle: ['Commands always allowed', 'Comandos sempre permitidos'], rulesWhy: ['Agents run these in the project without asking you again. Deleting is always asked.', 'Os agentes rodam estes no projeto sem perguntar de novo. Apagar é sempre perguntado.'] });
+Object.assign(STR, {
+  vSimple: ['Simple', 'Simples'], vTech: ['Technical', 'Técnico'], tNeeds: ['need you', 'precisam de você'], tWorking: ['agents working', 'agentes trabalhando'], tDone: ['finished in 24 h', 'concluídos em 24 h'], tWeek: ['of the plan week used', 'da semana do plano usada'], tNoUsage: ['plan usage unknown', 'uso do plano desconhecido'],
+  pilotShort: ['It starts work and asks for posts by itself. It never publishes, pays or answers for you.', 'Inicia o trabalho e pede posts sozinho. Nunca publica, paga ou responde por você.'], more: ['How it works', 'Como funciona'],
+  yourProjects: ['Your projects', 'Seus projetos'], stWorking: ['working', 'trabalhando'], stNeeds: ['waiting for you', 'esperando você'], stDone: ['finished', 'concluído'], stIdle: ['stopped', 'parado'], stNoGoal: ['say what you want done', 'diga o que quer pronto'],
+  chTasks: ['Tasks by state', 'Tarefas por estado'], chActivity: ['Work finished per hour, last 24 h', 'Trabalhos concluídos por hora, últimas 24 h'], chTokens: ['Tokens used per project', 'Tokens usados por projeto'], chNone: ['No data yet.', 'Sem dados ainda.'],
+  lDone: ['done', 'concluídas'], lReview: ['in review', 'em revisão'], lDoing: ['in progress', 'em andamento'], lBlocked: ['blocked', 'travadas'], lTodo: ['to do', 'a fazer'], now: ['now', 'agora'], ago24: ['24 h ago', 'há 24 h'], ago12: ['12 h ago', 'há 12 h'],
+});
+let view = localStorage.getItem('memokuly.view') === 'tech' ? 'tech' : 'simple';
+const tipEl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'tip' }));
+function tip(el, text) {
+  el.onmousemove = (e) => { tipEl.textContent = text; tipEl.style.display = 'block'; tipEl.style.left = `${Math.min(window.innerWidth - 300, e.clientX + 14)}px`; tipEl.style.top = `${e.clientY + 14}px`; };
+  el.onmouseleave = () => { tipEl.style.display = 'none'; };
+  return el;
+}
+const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n || 0));
 const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
 const $ = (id) => document.getElementById(id);
 
@@ -382,6 +415,74 @@ function briefCard() {
       tot.late ? h('span', { class: 'badge warn' }, `${tot.late} ${t('bLate')}`) : null) : null,
     b.projects.map((r) => h('div', { class: 'need', onclick: () => goto(r.slug, 'board') }, h('b', {}, r.name), h('span', { class: 'grow soft' }, line(r)), h('span', { class: 'soft' }, `${r.progress}%`))));
 }
+const SEGS = [['done', 'lDone', 'var(--s1)'], ['review', 'lReview', 'var(--s2)'], ['doing', 'lDoing', 'var(--s3)'], ['blocked', 'lBlocked', 'var(--s4)']];
+// One bar per project: how its tasks are split. What is still to do is the empty track.
+function stackBar(p) {
+  const total = p.tasks.length;
+  const c = p.counts;
+  const text = [p.name, ...SEGS.map(([k, l]) => `${c[k] || 0} ${t(l)}`), `${c.todo || 0} ${t('lTodo')}`].join('\n');
+  return tip(h('div', { class: 'stack' }, total ? SEGS.filter(([k]) => c[k]).map(([k, , color]) => h('i', { style: `width:${(c[k] / total) * 100}%;background:${color}` })) : null), text);
+}
+function tiles() {
+  const needs = state.pending.filter((x) => x.kind !== 'goal');
+  const working = state.projects.reduce((n, p) => n + p.running.length, 0);
+  const week = state.usage && state.usage.week ? state.usage.week : null;
+  const first = needs[0];
+  return h('div', { class: 'tiles' },
+    h('div', { class: `tile${needs.length ? ' hot go' : ''}`, onclick: () => first && goto(first.slug, first.tab) }, h('span', { class: 'n' }, needs.length), h('span', { class: 'l' }, t('tNeeds'))),
+    h('div', { class: 'tile' }, h('span', { class: 'n' }, working), h('span', { class: 'l' }, t('tWorking'))),
+    h('div', { class: 'tile' }, h('span', { class: 'n' }, state.brief.totals.finished), h('span', { class: 'l' }, t('tDone'))),
+    h('div', { class: 'tile' }, h('span', { class: 'n' }, week ? `${week.percent}%` : '–'), h('span', { class: 'l' }, week ? `${t('tWeek')}${week.resets_text ? ` · ${week.resets_text}` : ''}` : t('tNoUsage')), week ? h('div', { class: 'meter' }, h('i', { style: `width:${Math.min(100, week.percent)}%${week.percent >= 95 ? ';background:var(--bad)' : ''}` })) : null));
+}
+function pilotRow() {
+  const pl = state.pilot;
+  return h('div', { class: 'card', style: `display:grid;gap:8px${pl.on ? ';border-color:var(--accent)' : ''}` },
+    h('div', { class: 'row' }, h('button', { class: `switch${pl.on ? ' on' : ''}`, title: t('pilotTitle'), onclick: () => act('pilot', { on: !pl.on }) }), h('b', {}, t('pilotTitle')), h('span', { class: `badge${pl.on ? ' run' : ''}` }, t(pl.on ? 'pilotOn' : 'pilotOff')), h('span', { class: 'soft grow' }, t('pilotShort'))),
+    pl.held ? h('div', { class: 'alert warn' }, `${t('pilotHeld')} ${pl.held}`) : null,
+    view === 'tech' ? h('details', {}, h('summary', {}, t('more')), h('div', { class: 'soft' }, t('pilotWhy'))) : null);
+}
+function needList() {
+  return h('div', { class: 'card' }, h('h2', {}, `${t('needYou')} (${state.pending.length})`),
+    !state.pending.length ? h('div', { class: 'soft' }, t('nothingNeeds')) : null,
+    state.pending.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, x.tab) }, h('span', { class: 'badge warn' }, x.project || 'Memokuly'), h('span', { class: 'grow' }, needText(x)), x.late ? h('span', { class: 'badge warn' }, `${t('waitingFor')} ${span(Date.now() - Date.parse(x.since))}`) : null, h('button', { class: 'small' }, t('openIt')))));
+}
+function suggestList() {
+  const pl = state.pilot;
+  const name = (slug) => (state.projects.find((p) => p.slug === slug) || { name: slug || '' }).name;
+  const next = pl.on ? [] : pl.next;
+  return next.length ? h('div', { class: 'card' }, h('h2', {}, t('suggest')),
+    next.map((a) => h('div', { class: 'need', style: 'cursor:default' }, h('span', { class: 'badge' }, name(a.slug)), h('span', { class: 'grow' }, h('b', {}, t(a.type === 'start' ? 'sStart' : 'sDraft')), view === 'tech' ? h('span', { class: 'soft' }, ` · ${a.reason}`) : null),
+      h('button', { class: 'small primary', onclick: () => act(a.type === 'start' ? `start/${a.slug}` : `mk-draft/${a.slug}`, a.type === 'start' ? {} : { request: a.request }) }, t('doIt'))))) : null;
+}
+function projectCards() {
+  const status = (p) => (p.running.length ? [`${p.running.length} ${t('stWorking')}`, 'run'] : p.inbox.length + p.marketing.waiting ? [t('stNeeds'), 'warn'] : !p.goal ? [t('stNoGoal'), 'warn'] : p.state === 'done' ? [t('stDone'), ''] : [t('stIdle'), '']);
+  return h('div', {}, h('h2', { style: 'margin:4px 2px 10px' }, t('yourProjects')), h('div', { class: 'pcards' }, state.projects.map((p) => { const [text, kind] = status(p); return h('div', { class: 'pcard', onclick: () => goto(p.slug, 'board') },
+    h('div', { class: 'row' }, h('b', { class: 'grow', style: 'font-size:15px' }, p.name), h('span', { style: 'font-weight:700' }, `${p.progress}%`)), stackBar(p),
+    h('div', { class: 'row' }, h('span', { class: `badge ${kind}` }, text), h('span', { class: 'soft grow', style: 'text-align:right' }, `${p.counts.done || 0}/${p.tasks.length}`))); })));
+}
+function charts() {
+  const hrs = state.brief.hours;
+  const top = Math.max(1, ...hrs);
+  const tok = state.projects.filter((p) => p.tokens > 0).sort((a, b) => b.tokens - a.tokens);
+  const maxTok = Math.max(1, ...tok.map((p) => p.tokens));
+  const withTasks = state.projects.filter((p) => p.tasks.length);
+  return [h('div', { class: 'card' }, h('h2', {}, t('chTasks')), h('div', { class: 'legend' }, SEGS.map(([, l, color]) => h('span', {}, h('i', { style: `background:${color}` }), t(l))), h('span', {}, h('i', { style: 'background:var(--raise)' }), t('lTodo'))),
+    !withTasks.length ? h('div', { class: 'soft' }, t('chNone')) : null,
+    withTasks.map((p) => h('div', { class: 'chartrow' }, h('span', {}, p.name), stackBar(p), h('span', {}, `${p.counts.done || 0}/${p.tasks.length}`)))),
+  h('div', { class: 'two' },
+    h('div', { class: 'card' }, h('h2', {}, t('chActivity')), h('div', { class: 'bars' }, hrs.map((n, i) => tip(h('div', {}, h('i', { style: `height:${n ? Math.max(6, (n / top) * 100) : 0}%` })), `${n} · ${23 - i ? `${23 - i} h` : t('now')}`))), h('div', { class: 'axis' }, h('span', {}, t('ago24')), h('span', {}, t('ago12')), h('span', {}, t('now')))),
+    h('div', { class: 'card' }, h('h2', {}, t('chTokens')), !tok.length ? h('div', { class: 'soft' }, t('chNone')) : null,
+      tok.map((p) => tip(h('div', { class: 'chartrow' }, h('span', {}, p.name), h('div', {}, h('div', { class: 'hbar', style: `width:${(p.tokens / maxTok) * 100}%` })), h('span', {}, compact(p.tokens))), `${p.name}: ${p.tokens.toLocaleString()} tokens`))))];
+}
+function setView(v) { view = v; localStorage.setItem('memokuly.view', v); clearCenter(); render(); }
+// The first screen has two views: a simple one (what needs you, your projects) and a technical
+// one (the same, plus charts, every task in progress and the autopilot's log).
+function dashView() {
+  const head = h('div', { class: 'row' }, h('span', { class: 'grow', style: 'font-size:26px;font-weight:750' }, t('homeNav')),
+    h('div', { class: 'seg' }, h('button', { class: view === 'simple' ? 'on' : '', onclick: () => setView('simple') }, t('vSimple')), h('button', { class: view === 'tech' ? 'on' : '', onclick: () => setView('tech') }, t('vTech'))));
+  if (view === 'simple') return h('div', { style: 'display:grid;gap:16px;max-width:1100px' }, head, tiles(), state.pending.length ? needList() : null, suggestList(), projectCards(), pilotRow());
+  return h('div', { style: 'display:grid;gap:16px;max-width:1100px' }, head, tiles(), pilotRow(), charts(), needList(), suggestList(), startView());
+}
 function startView() {
   const pl = state.pilot;
   const next = pl.on ? [] : pl.next;
@@ -389,18 +490,17 @@ function startView() {
   const running = state.projects.flatMap((p) => p.running.map((m) => ({ ...m, project: p.name, slug: p.slug })));
   const did = { start: 'aStart', draft: 'aDraft', hold: 'aHold', error: 'aError', on: 'aOn', off: 'aOff' };
   const name = (slug) => (state.projects.find((p) => p.slug === slug) || { name: slug || '' }).name;
-  return h('div', { style: 'display:grid;gap:16px;max-width:900px' },
-    h('span', { style: 'font-size:26px;font-weight:750' }, t('homeNav')),
-    h('div', { class: 'card', style: `display:grid;gap:10px${pl.on ? ';border-color:var(--accent)' : ''}` },
+  return h('div', { style: 'display:grid;gap:16px' },
+    h('div', { style: 'display:none' },
       h('div', { class: 'row' }, h('b', { style: 'font-size:16px' }, t('pilotTitle')), h('span', { class: `badge${pl.on ? ' run' : ''}` }, t(pl.on ? 'pilotOn' : 'pilotOff')), h('span', { class: 'grow' }),
         h('button', { class: `switch${pl.on ? ' on' : ''}`, title: t('pilotTitle'), onclick: () => act('pilot', { on: !pl.on }) })),
       h('div', { class: 'soft' }, t('pilotWhy')),
       pl.on && pl.held ? h('div', { class: 'alert warn' }, `${t('pilotHeld')} ${pl.held}`) : null),
     briefCard(),
-    h('div', { class: 'card' }, h('h2', {}, `${t('needYou')} (${state.pending.length})`),
+    h('div', { style: 'display:none' }, h('h2', {}, `${t('needYou')} (${state.pending.length})`),
       !state.pending.length ? h('div', { class: 'soft' }, t('nothingNeeds')) : null,
       state.pending.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, x.tab) }, h('span', { class: 'badge warn' }, x.project || 'Memokuly'), h('span', { class: 'grow' }, needText(x)), x.late ? h('span', { class: 'badge warn' }, `${t('waitingFor')} ${span(Date.now() - Date.parse(x.since))}`) : null, h('button', { class: 'small' }, t('openIt'))))),
-    next.length ? h('div', { class: 'card' }, h('h2', {}, t('suggest')), h('div', { class: 'soft', style: 'margin-bottom:6px' }, t('suggestWhy')),
+    next.length && false ? h('div', { class: 'card' }, h('h2', {}, t('suggest')), h('div', { class: 'soft', style: 'margin-bottom:6px' }, t('suggestWhy')),
       next.map((a) => h('div', { class: 'need', style: 'cursor:default' }, h('span', { class: 'badge' }, name(a.slug)), h('span', { class: 'grow' }, h('b', {}, t(a.type === 'start' ? 'sStart' : 'sDraft')), h('span', { class: 'soft' }, ` · ${a.reason}`)),
         h('button', { class: 'small primary', onclick: () => act(a.type === 'start' ? `start/${a.slug}` : `mk-draft/${a.slug}`, a.type === 'start' ? {} : { request: a.request }) }, t('doIt'))))) : null,
     h('div', { class: 'card' }, h('h2', {}, `${t('allTasks')} (${doing.length})`),
@@ -773,7 +873,7 @@ function render() {
   $('chat').style.visibility = p && !creating && !showConn ? 'visible' : 'hidden';
   if (showConn) { paint('conn', [state.phone, state.higgsfield, state.usage, state.agents, shot && shot.length, state.projects.length], connections); return; }
   if (creating || !p) { paint('home', [state.roots, state.projects.length, state.newBase], home); return; }
-  if (onHome) { paint('start', [state.pilot, state.pending.map((x) => [x.id, x.late]), state.brief.projects, state.projects.map((x) => [x.name, x.running, x.tasks.map((y) => y.status)])], startView); return; }
+  if (onHome) { paint('start', [state.pilot, state.pending.map((x) => [x.id, x.late]), state.brief.projects, state.projects.map((x) => [x.name, x.running, x.tasks.map((y) => y.status), x.tokens, x.progress, x.inbox.length, x.marketing.waiting]), view, state.brief.hours, state.usage && state.usage.week && state.usage.week.percent], dashView); return; }
   paint('head', [p.slug, p.name, p.goal, p.state, p.progress, p.tokens, p.orchestrating, p.elsewhere, p.exists, p.git, p.ended, tab, p.inbox.length, p.tasks.length, p.marketing], () => head(p));
   paint('approvals', state.approvals, () => approvalsBox(state.approvals));
   if (tab === 'board') {

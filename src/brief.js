@@ -13,6 +13,8 @@ function build({ projects, pending, posts = {} }, now = Date.now(), span = DAY_M
   const from = now - span;
   const recent = (at) => { const n = Date.parse(at); return Number.isFinite(n) && n > from && n <= now; };
   const rows = [];
+  const hours = new Array(24).fill(0); // missions that ended, per hour, oldest first
+  for (const p of projects) for (const e of p.events || []) if (e.type === 'mission.ended' && recent(e.at)) hours[Math.min(23, Math.floor((Date.parse(e.at) - from) / (span / 24)))] += 1;
   for (const p of projects) {
     const ev = (p.events || []).filter((e) => recent(e.at));
     const ended = ev.filter((e) => e.type === 'mission.ended');
@@ -28,7 +30,7 @@ function build({ projects, pending, posts = {} }, now = Date.now(), span = DAY_M
   }
   const sum = (k) => rows.reduce((n, r) => n + r[k], 0);
   return {
-    since: new Date(from).toISOString(), projects: rows,
+    since: new Date(from).toISOString(), projects: rows, hours,
     totals: { finished: sum('finished'), stopped: sum('stopped'), checks: sum('checks'), drafted: sum('drafted'), posted: sum('posted'),
       waiting: pending.filter((x) => x.kind !== 'goal').length, late: pending.filter((x) => x.late).length },
   };

@@ -74,6 +74,13 @@ Everything below can be done from this window instead of the command line.
   build anything itself; the board does.
 - **The bar at the bottom** shows every agent working right now, in any project.
 
+### Two views of the first screen
+
+**Simple** shows four numbers (what needs you, agents working, work finished in 24 hours, the
+plan week), the list of what needs you, one card per project and the autopilot switch.
+**Technical** adds the charts (tasks by state per project, work finished per hour, tokens per
+project), every task in progress, who is working and the autopilot log. The choice is kept.
+
 ### Home and the autopilot
 
 The first screen shows, for every project at once: what **needs you** (questions, reviews,

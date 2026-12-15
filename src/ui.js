@@ -121,7 +121,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
         after: (t.depends_on || []).map(ticket), acceptance: t.acceptance || [], needs: t.needs || null, attempts: t.attempts || 0, returns: t.returns || 0,
         merged: t.merged === true, branch: t.branch || null, comments: t.comments.slice(-12),
       })),
-      events: exists ? journal.read(p, { limit: 60 }).reverse() : [],
+      events: exists ? journal.read(p, { limit: 200 }).reverse() : [],
     };
   }
 
