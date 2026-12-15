@@ -18,7 +18,7 @@ const MCP_DIR = path.join(__dirname, '..', 'mcp');
 
 const claudeExe = () => process.env.CLAUDE_EXE || 'claude';
 const codexExe = () => process.env.CODEX_EXE || 'codex';
-const mcpEntry = (script, args) => ({ command: process.execPath, args: [script, ...args], env: { AGENT_ORCHESTRATOR_HOME: store.home() } });
+const mcpEntry = (script, args) => ({ command: process.execPath, args: [script, ...args], env: { MEMOKULY_CORE_HOME: store.home() } });
 
 // Writes the per-run config files Claude Code reads: system prompt, MCP servers and settings.
 function writeClaudeConfig({ key, agent, system, guardPipe }) {
@@ -65,7 +65,7 @@ function codexCommand(opts) {
     ...(opts.addDirs || []).flatMap((d) => ['--add-dir', d]),
     '-c', `mcp_servers.orchestrator.command=${toml(process.execPath)}`,
     '-c', `mcp_servers.orchestrator.args=${toml([path.join(MCP_DIR, 'server.js'), '--agent', agent.id, '--key', key])}`,
-    '-c', `mcp_servers.orchestrator.env={AGENT_ORCHESTRATOR_HOME=${toml(store.home())}}`,
+    '-c', `mcp_servers.orchestrator.env={MEMOKULY_CORE_HOME=${toml(store.home())}}`,
     '-c', 'mcp_servers.orchestrator.default_tools_approval_mode="approve"',
     ...(model && model !== 'default' ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort=${toml(effort)}`] : []),
     '-c', `developer_instructions=${toml(system)}`];

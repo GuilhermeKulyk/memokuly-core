@@ -1,13 +1,40 @@
 {
-  "name": "agent-orchestrator",
+  "name": "memokuly-core",
   "version": "0.1.0",
   "description": "Run coding agents (Claude Code, Codex) on tasks round after round, with model routing, an MCP task server and a permission guard for heavy commands.",
   "license": "MIT",
   "author": "Guilherme Kulyk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GuilhermeKulyk/memokuly-core.git"
+  },
+  "homepage": "https://github.com/GuilhermeKulyk/memokuly-core#readme",
+  "bugs": {
+    "url": "https://github.com/GuilhermeKulyk/memokuly-core/issues"
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-orchestration",
+    "claude-code",
+    "codex",
+    "mcp",
+    "llm"
+  ],
   "main": "src/missions.js",
-  "bin": { "orchestrator": "bin/orchestrator.js" },
-  "files": ["src", "mcp", "bin", "examples", "README.md", "LICENSE"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "memokuly-core": "bin/memokuly-core.js"
+  },
+  "files": [
+    "src",
+    "mcp",
+    "bin",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "demo": "node examples/basic/demo.js"

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 // Command line for the orchestrator.
-//   orchestrator add-project <name> <folder> [--prefix ABC]
-//   orchestrator add-task <project> <title> [--body text] [--complexity low|medium|high]
-//   orchestrator list [project]
-//   orchestrator add-agent <id> [--name N] [--engine claude|codex] [--model M] [--full-access]
-//   orchestrator run <project> <task> [--agent dev] [--rounds 8] [--goal text]
+//   memokuly-core add-project <name> <folder> [--prefix ABC]
+//   memokuly-core add-task <project> <title> [--body text] [--complexity low|medium|high]
+//   memokuly-core list [project]
+//   memokuly-core add-agent <id> [--name N] [--engine claude|codex] [--model M] [--full-access]
+//   memokuly-core run <project> <task> [--agent dev] [--rounds 8] [--goal text]
 const readline = require('readline');
 const store = require('../src/store');
 const missions = require('../src/missions');
@@ -26,11 +26,11 @@ function parse(argv) {
 }
 
 const USAGE = `Usage:
-  orchestrator add-project <name> <folder> [--prefix ABC]
-  orchestrator add-task <project> <title> [--body text] [--complexity low|medium|high]
-  orchestrator list [project]
-  orchestrator add-agent <id> [--name N] [--engine claude|codex] [--model M] [--full-access]
-  orchestrator run <project> <task> [--agent dev] [--rounds 8] [--goal text]`;
+  memokuly-core add-project <name> <folder> [--prefix ABC]
+  memokuly-core add-task <project> <title> [--body text] [--complexity low|medium|high]
+  memokuly-core list [project]
+  memokuly-core add-agent <id> [--name N] [--engine claude|codex] [--model M] [--full-access]
+  memokuly-core run <project> <task> [--agent dev] [--rounds 8] [--goal text]`;
 
 function list(ref) {
   const projects = ref ? [store.requireProject(ref)] : store.listProjects();

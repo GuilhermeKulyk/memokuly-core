@@ -6,8 +6,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orchestrator-demo-'));
-process.env.AGENT_ORCHESTRATOR_HOME = path.join(root, 'home');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memokuly-core-demo-'));
+process.env.MEMOKULY_CORE_HOME = path.join(root, 'home');
 const store = require('../../src/store');
 const missions = require('../../src/missions');
 

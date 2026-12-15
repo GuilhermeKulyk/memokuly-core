@@ -75,7 +75,7 @@ function isFreePush(command, branches) {
 
 function newPipePath() {
   const id = `${process.pid}-${crypto.randomBytes(8).toString('hex')}`;
-  return process.platform === 'win32' ? `\\\\.\\pipe\\agent-orchestrator-guard-${id}` : path.join(os.tmpdir(), `agent-orchestrator-guard-${id}.sock`);
+  return process.platform === 'win32' ? `\\\\.\\pipe\\memokuly-core-guard-${id}` : path.join(os.tmpdir(), `memokuly-core-guard-${id}.sock`);
 }
 
 // Client side, used by mcp/guard.js. No host, error or silence: denied.

@@ -1,7 +1,11 @@
-# agent-orchestrator
+# Memokuly Core
 
-Run coding agents ([Claude Code](https://docs.anthropic.com/en/docs/claude-code) or Codex CLI) on a task,
-round after round, until the agent reports the task is done, asks a question, or hits a safety limit.
+A small orchestration framework for coding agents. It runs
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code) or Codex CLI on a ticket, round after round,
+until the agent reports the work is done, asks a question, or hits a safety limit.
+
+This is the orchestration core extracted from Memokuly, a private desktop app that runs a team of
+coding agents.
 
 - **Missions** (`src/missions.js`): one agent, one task, many rounds. Each round ends with a one-line JSON
   report (`{"status":"continue"|"question"|"done","done":"..."}`) that the orchestrator reads to decide
@@ -16,6 +20,26 @@ round after round, until the agent reports the task is done, asks a question, or
   deploys, pushes) are forwarded over a local pipe to the host, which allows or denies them. No answer
   means deny. A plain push to a work branch (`test`, `t12`, `t12-name`) is allowed without a prompt.
 - **Store** (`src/store.js`): projects, tasks, agents and missions in JSON files with atomic writes.
+
+## How work flows
+
+Work is organised as tickets on a small board with Kanban-style columns:
+
+```
+todo -> doing -> review -> done
+          \-> blocked   (the agent asked a question only a person can answer)
+```
+
+- A ticket has a title, a body, a complexity (`low`/`medium`/`high`), an owner and a comment history.
+  With a project prefix, tickets get public ids such as `APP-1`.
+- A mission puts one agent on one ticket. The ticket moves to `doing` when the first round starts, and
+  a ticket can only have one open mission at a time.
+- The agent records decisions and findings on the ticket with `comment_task` and hands the work in with
+  `deliver_task`: a summary, the proof (a command, a file or a link) and the commit.
+- Delivered work goes to `review`, not to `done`. Closing the ticket is a separate step, taken after
+  someone has checked the proof.
+- A decision the agent must not take alone (spending money, publishing, credentials, deleting user
+  data, product direction) is written on the ticket as a question and the ticket goes to `blocked`.
 
 ## Requirements
 
@@ -34,10 +58,10 @@ npm run demo          # a fake engine plays the agent; nothing is installed or c
 Command line:
 
 ```sh
-node bin/orchestrator.js add-project "My app" ./my-app --prefix APP
-node bin/orchestrator.js add-task my-app "Add a health endpoint" --complexity low
-node bin/orchestrator.js add-agent dev --engine claude
-node bin/orchestrator.js run my-app APP-1 --agent dev --rounds 8
+node bin/memokuly-core.js add-project "My app" ./my-app --prefix APP
+node bin/memokuly-core.js add-task my-app "Add a health endpoint" --complexity low
+node bin/memokuly-core.js add-agent dev --engine claude
+node bin/memokuly-core.js run my-app APP-1 --agent dev --rounds 8
 ```
 
 During `run`, every heavy command the agent tries is shown in the terminal and waits for `y`/`n`.
@@ -46,7 +70,7 @@ During `run`, every heavy command the agent tries is shown in the terminal and w
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| Data folder | `AGENT_ORCHESTRATOR_HOME` | `~/.agent-orchestrator` |
+| Data folder | `MEMOKULY_CORE_HOME` | `~/.memokuly-core` |
 | Routing table, reserve model, mission effort | `<home>/router.json` | `{"table":{"low":"haiku","medium":"sonnet","high":"opus"},"reserve":"sonnet"}` |
 | Agents | `<home>/agents.json` or `add-agent` | one `dev` agent on Claude Code |
 | Free push branches | `createGuard({ freeBranches })` | `/^(?:test|t\d+(?:-[\w.-]+)?)$/` |
@@ -54,8 +78,8 @@ During `run`, every heavy command the agent tries is shown in the terminal and w
 ## Using it as a library
 
 ```js
-const store = require('agent-orchestrator/src/store');
-const missions = require('agent-orchestrator/src/missions');
+const store = require('memokuly-core/src/store');
+const missions = require('memokuly-core/src/missions');
 
 const p = store.addProject({ name: 'Demo', path: process.cwd() });
 const t = store.addTask(p.slug, { title: 'Write a README' });
@@ -72,6 +96,11 @@ see `examples/basic/demo.js` for a fake engine.
   Codex runs in the `workspace-write` sandbox (no network, writes only inside the project).
 - User hooks are disabled inside agent runs.
 - With `fullAccess` the agent is trusted and nothing is asked. Use it only in a disposable environment.
+
+## Roadmap
+
+- Review handoff: a second agent picks up a ticket in `review`, checks the proof, and either closes it
+  or sends it back with the reason.
 
 ## License
 

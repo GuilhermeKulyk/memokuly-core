@@ -9,7 +9,7 @@ const path = require('path');
 const TASK_STATUS = ['todo', 'doing', 'review', 'done', 'blocked'];
 
 function home() {
-  return process.env.AGENT_ORCHESTRATOR_HOME || path.join(os.homedir(), '.agent-orchestrator');
+  return process.env.MEMOKULY_CORE_HOME || path.join(os.homedir(), '.memokuly-core');
 }
 
 function ensure() {
