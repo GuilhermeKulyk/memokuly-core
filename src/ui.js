@@ -347,6 +347,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
     call, tick,
     async close() {
       clearInterval(pilotTimer);
+      try { chat.stop(chat.HOME); } catch { /* nothing running */ }
       for (const p of store.listProjects()) { try { chat.stop(p.slug); marketing.stop(p.slug); } catch { /* nothing running */ } }
       for (const run of runs.values()) run.handle.stop();
       await Promise.allSettled([...runs.values()].map((r) => r.handle.done));

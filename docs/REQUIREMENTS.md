@@ -138,6 +138,7 @@ Status: all implemented. "Test" names the test file in `test/`.
 | R46 | Everything that waits for the person, across projects, is one list on the first screen and a desktop notification. | `ui.pending`, `app/main.js` | ui |
 | R47 | A video is a brief, then a script of scenes, then clips: the agent writes, the person edits, and each generation is priced and started by the person. | `src/studio.js` | pilot |
 | R48 | The person is told, not only shown: a daily brief of every project, a reminder for what has waited more than three hours, and the next steps the autopilot would take, offered as one-click suggestions when it is off. | `src/brief.js`, `app/main.js` | pilot |
+| R49 | One conversation covers every project: the chat agent sees all boards, names the project in each action, and keeps its own files in the data folder, not in any project. | `chat.place`, `tools.allProjects` | pilot |
 | R34 | The panel is reachable only from the machine it runs on, and only by the page it served. | `src/ui.js` (loopback, Host check, token) | ui |
 
 ### Stay light and observable

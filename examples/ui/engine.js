@@ -34,6 +34,20 @@ function chatTurn(opts, emit) {
   return { done, stop() {} };
 }
 
+// The same agent talking about every project at once.
+function homeTurn(opts, emit) {
+  const done = (async () => {
+    emit({ type: 'tool', name: 'all_projects' });
+    await wait(700);
+    const all = tools.allProjects({ agent: opts.agent.id, key: opts.key }, {});
+    const waits = all.flatMap((p) => p.waits_for_the_person.map((w) => `${p.name}: ${w.text}`));
+    const answer = [`${all.length} project(s).`, ...all.map((p) => `${p.name}: ${p.progress}% done, ${p.working.length ? `${p.working.join(', ')} working` : 'nobody working'}.`), waits.length ? `Waiting for you: ${waits.join('; ')}` : 'Nothing waits for you.'].join('\n');
+    for (let i = 12; i < answer.length; i += 12) { emit({ type: 'delta', text: answer.slice(0, i) }); await wait(40); }
+    return { answer, session: 'demo-home', files: [], commands: 0, live: 3000 };
+  })();
+  return { done, stop() {} };
+}
+
 // The promotion agent of the demo: drafts two posts, and "publishes" an approved one through the
 // phone tools (they need a phone on the cable, like the real agent).
 function marketingTurn(opts, emit) {
@@ -73,6 +87,7 @@ function marketingTurn(opts, emit) {
 
 const engine = {
   run(opts, emit) {
+    if (opts.key === 'home:chat') return homeTurn(opts, emit);
     if (opts.key.startsWith('chat:')) return chatTurn(opts, emit);
     if (/^(marketing|publish):/.test(opts.key)) return marketingTurn(opts, emit);
     const mission = missions.get(opts.key.slice('mission:'.length));

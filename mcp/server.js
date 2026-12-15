@@ -41,6 +41,11 @@ server.registerTool('project_status', {
   inputSchema: { project },
 }, wrap(tools.projectStatus));
 
+server.registerTool('all_projects', {
+  description: 'Every project at once: goal, progress, task counts, who is working and what waits for the person.',
+  inputSchema: {},
+}, wrap(tools.allProjects));
+
 server.registerTool('answer_task', {
   description: 'Chat agent only: passes on the answer the person gave to a question or an escalation, and releases the task.',
   inputSchema: { project, task, text: z.string().min(1).max(2000).describe('What the person said, in their words') },

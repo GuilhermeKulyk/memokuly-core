@@ -147,3 +147,28 @@ test('with the pilot off, the panel offers what it would do as suggestions', asy
   assert.ok(s.pending.every((x) => typeof x.since === 'string' && x.late === false));
   assert.strictEqual(typeof s.brief.totals.waiting, 'number');
 });
+
+test('one conversation sees every project and keeps its files in the data folder', async (t) => {
+  const chat = require('../src/chat');
+  const tools = require('../src/tools');
+  const asked = [];
+  const engine = { run(opts) { asked.push(opts); return { done: Promise.resolve({ answer: `${tools.allProjects({ agent: opts.agent.id, key: opts.key }, {}).length} projects`, session: 'h1', files: [], commands: 0, live: 5 }), stop() {} }; } };
+  const panel = await require('../src/ui').createPanel({ engine, config: { tickMs: 20, review: 'none' } });
+  t.after(() => panel.close());
+  const count = store.listProjects().length;
+  assert.ok(count >= 2);
+  panel.call('chat/@home', { text: 'how is everything?' });
+  let talk = null;
+  for (let i = 0; i < 200 && !(talk && !talk.busy && talk.messages.length === 2); i++) { talk = panel.call('chat/@home'); await new Promise((r) => setTimeout(r, 20)); }
+  assert.deepStrictEqual(talk.messages.map((m) => m.text), ['how is everything?', `${count} projects`]);
+  const o = asked[0];
+  assert.strictEqual(o.key, 'home:chat');
+  assert.ok(store.listProjects().every((p) => o.system.includes(p.slug)), 'the agent is told every project');
+  assert.ok(o.cwd.startsWith(store.home()) && fs.existsSync(path.join(o.cwd, 'chat.jsonl')), 'the conversation lives in the data folder');
+  assert.ok(!fs.existsSync(path.join(o.cwd, 'run')) && !fs.existsSync(path.join(o.cwd, 'tmp')), 'run and temp folders are removed after the turn');
+  assert.throws(() => tools.listTasks({ agent: 'assistant', key: 'home:chat' }, {}), /Name the project/);
+  assert.match(tools.listTasks({ agent: 'assistant', key: 'home:chat' }, { project: 'auto', all: true }), /Paint/);
+  panel.call('chat-reset/@home', {});
+  assert.deepStrictEqual(panel.call('chat/@home').messages, []);
+  assert.strictEqual(chat.HOME, '@home');
+});

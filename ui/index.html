@@ -244,6 +244,8 @@ Object.assign(STR, {
   allTasks: ['Tasks in progress', 'Tarefas em andamento'], noTasks: ['No task in progress.', 'Nenhuma tarefa em andamento.'],
 });
 const span = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+Object.assign(STR, { chatHome: ['Talk about everything: ask how all the projects are, what to do first, or ask for work in any of them.', 'Converse sobre tudo: pergunte como estão os projetos, o que fazer primeiro, ou peça trabalho em qualquer um deles.'], allProjects: ['all projects', 'todos os projetos'] });
+const chatSlug = () => (showHome && !creating && !showConn && state && state.projects.length ? '@home' : state && P() ? P().slug : null);
 const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
 const $ = (id) => document.getElementById(id);
 
@@ -338,7 +340,7 @@ function phonePill() {
 const phoneReady = () => state.phone.devices.some((d) => d.state === 'device');
 function sidebar() {
   return [h('div', { class: 'logo' }, 'Memokuly', h('span', { class: 'grow' }), h('button', { class: 'small', title: t('theme'), onclick: toggleTheme }, '◐')),
-    state.projects.length ? h('button', { class: `navbtn${showHome && !creating && !showConn ? ' on' : ''}`, onclick: () => { showHome = true; creating = false; showConn = false; clearCenter(); render(); } }, '⌂', t('homeNav'), h('span', { class: 'grow' }),
+    state.projects.length ? h('button', { class: `navbtn${showHome && !creating && !showConn ? ' on' : ''}`, onclick: () => { showHome = true; creating = false; showConn = false; chatState = null; clearCenter(); render(); refreshChat(); } }, '⌂', t('homeNav'), h('span', { class: 'grow' }),
       state.pending.filter((x) => x.kind !== 'goal').length ? h('span', { class: 'count' }, state.pending.filter((x) => x.kind !== 'goal').length) : null, state.pilot.on ? h('span', { class: 'dot on', title: t('pilotTitle') }) : null) : null,
     h('h2', { style: 'padding:6px 8px 0' }, t('projects')),
     state.projects.map((p) => h('div', { class: `proj${p.slug === current && !creating && !showConn && !showHome ? ' sel' : ''}`, onclick: () => select(p.slug) },
@@ -765,7 +767,7 @@ function render() {
   paint('barBox', [state.projects.map((x) => x.running), state.approvals.length], bar, 'bar');
   $('barBox').style.cssText = 'display:flex;gap:10px;align-items:center';
   const onHome = showHome && !!p && !creating && !showConn;
-  $('chat').style.visibility = p && !creating && !showConn && !onHome ? 'visible' : 'hidden';
+  $('chat').style.visibility = p && !creating && !showConn ? 'visible' : 'hidden';
   if (showConn) { paint('conn', [state.phone, state.higgsfield, state.usage, state.agents, shot && shot.length, state.projects.length], connections); return; }
   if (creating || !p) { paint('home', [state.roots, state.projects.length, state.newBase], home); return; }
   if (onHome) { paint('start', [state.pilot, state.pending.map((x) => [x.id, x.late]), state.brief.projects, state.projects.map((x) => [x.name, x.running, x.tasks.map((y) => y.status)])], startView); return; }
@@ -793,12 +795,12 @@ function renderChat() {
   const c = chatState;
   if (!c) return;
   $('chatName').textContent = c.agent ? c.agent.name : t('noChat');
-  $('chatSkill').textContent = c.agent && c.agent.skill ? `· ${c.agent.skill}` : '';
+  $('chatSkill').textContent = chatSlug() === '@home' ? `· ${t('allProjects')}` : c.agent && c.agent.skill ? `· ${c.agent.skill}` : '';
   $('chatDot').className = `dot${c.busy ? ' on' : ''}`;
   $('chatSend').disabled = c.busy || !c.agent;
   const before = painted.msgBox;
-  paint('msgBox', [current, c.messages.length, c.busy, c.partial, c.tool], () => [
-    !c.messages.length && !c.busy ? h('div', { class: 'soft' }, t('chatEmpty')) : null,
+  paint('msgBox', [chatSlug(), c.messages.length, c.busy, c.partial, c.tool], () => [
+    !c.messages.length && !c.busy ? h('div', { class: 'soft' }, t(chatSlug() === '@home' ? 'chatHome' : 'chatEmpty')) : null,
     c.messages.map((m) => h('div', { class: `msg ${m.role === 'user' ? 'user' : m.role === 'error' ? 'error' : ''}` }, h('pre', {}, m.text))),
     c.busy ? h('div', { class: 'msg typing' }, h('pre', {}, c.partial || `${t('thinking')}${c.tool ? ` (${c.tool})` : ''}`)) : null,
   ], 'msgs');
@@ -808,13 +810,13 @@ function renderChat() {
 async function refreshChat() {
   const p = state && P();
   if (!p || creating) return;
-  try { const slug = p.slug; const c = await api(`chat/${slug}`); if (slug === current) { chatState = c; renderChat(); } } catch { /* shown by the main poll */ }
+  try { const slug = chatSlug(); if (!slug) return; const c = await api(`chat/${slug}`); if (slug === chatSlug()) { chatState = c; renderChat(); } } catch { /* shown by the main poll */ }
 }
 async function sendChat() {
   const input = $('chatInput');
   const text = input.value.trim();
-  if (!text || !P()) return;
-  try { await api(`chat/${P().slug}`, { text }); input.value = ''; input.style.height = ''; await refreshChat(); } catch (e) { toast(e.message); }
+  if (!text || !chatSlug()) return;
+  try { await api(`chat/${chatSlug()}`, { text }); input.value = ''; input.style.height = ''; await refreshChat(); } catch (e) { toast(e.message); }
 }
 
 async function refresh() {
@@ -827,7 +829,7 @@ $('chatInput').placeholder = t('chatHint');
 $('chatForm').onsubmit = (e) => { e.preventDefault(); sendChat(); };
 $('chatInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } };
 $('chatInput').oninput = (e) => { e.target.style.height = ''; e.target.style.height = `${Math.min(160, e.target.scrollHeight)}px`; };
-$('chatReset').onclick = async () => { try { await api(`chat-reset/${P().slug}`, {}); await refreshChat(); } catch (e) { toast(e.message); } };
+$('chatReset').onclick = async () => { try { await api(`chat-reset/${chatSlug()}`, {}); await refreshChat(); } catch (e) { toast(e.message); } };
 document.documentElement.lang = PT ? 'pt-BR' : 'en';
 if (APP && APP.onGoto) APP.onGoto((w) => { if (w.home || !w.slug) { showHome = true; creating = false; showConn = false; clearCenter(); render(); } else goto(w.slug, w.tab); });
 refresh().then(refreshChat);

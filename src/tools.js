@@ -62,6 +62,17 @@ function addTask(ctx, { project, title, body, complexity, depends_on, acceptance
   return `${store.ticketId(p, t)} added.`;
 }
 
+// Every project at once, for the conversation that is about all of them.
+function allProjects() {
+  const orchestrator = require('./orchestrator');
+  return store.listProjects().map((p) => {
+    const s = orchestrator.status(p.slug);
+    return { project: p.slug, name: p.name, goal: s.goal, state: s.state, progress: s.progress, tasks: s.tasks,
+      working: s.running.map((m) => `${m.agent} (${m.kind}${m.task ? ` ${store.ticketId(p, { id: m.task })}` : ''})`),
+      waits_for_the_person: s.inbox.map((i) => ({ kind: i.kind, task: i.task || null, text: i.title || i.text || '', since: i.at || null })) };
+  });
+}
+
 // Progress, running missions and what waits for the person, for the chat agent.
 function projectStatus(ctx, { project } = {}) {
   const p = projectFor(ctx, project);
@@ -120,4 +131,4 @@ function returnTask(ctx, { project, task, reason }) {
   return `${id} returned to doing with the reason.`;
 }
 
-module.exports = { MAX_OPEN_TASKS, projectFor, listTasks, getTask, commentTask, addTask, projectStatus, answerTask, updateTask, deliverTask, approveTask, returnTask };
+module.exports = { allProjects, MAX_OPEN_TASKS, projectFor, listTasks, getTask, commentTask, addTask, projectStatus, answerTask, updateTask, deliverTask, approveTask, returnTask };

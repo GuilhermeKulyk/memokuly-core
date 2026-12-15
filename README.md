@@ -102,6 +102,13 @@ that waits for you for more than three hours is marked and you are reminded of i
 It never publishes, never spends credits, never answers or approves for you. A project can be
 left out of it in its Settings tab.
 
+### One conversation about everything
+
+On the first screen the chat is with the same agent (Jairo by default), but about **all
+projects at once**: ask how everything is, what to do first, or ask for work in any project
+without opening it. It sees every board and may read every project folder; it still cannot
+start agents, publish or answer for you. Inside a project the chat is about that project only.
+
 ### The video studio
 
 In the Promotion tab, a video is planned before anything is spent:
