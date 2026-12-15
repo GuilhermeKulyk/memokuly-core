@@ -28,6 +28,19 @@ const permissionsFor = (fullAccess) => (fullAccess ? {} : { ask: ASK_RULES });
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// The known command a request is about ("git push"), or null. A standing rule names one of these.
+function commandOf(command) {
+  const text = String(command || '');
+  for (const [label, commands] of KINDS) {
+    for (const c of [...commands].sort((a, b) => b.length - a.length)) {
+      if (new RegExp(`(?:^|[\\s;&|(])${escapeRe(c)}(?=\\s|$)`, 'i').test(text)) return { kind: label, command: c };
+    }
+  }
+  return null;
+}
+// What may never become a rule: deleting is asked every time.
+const NO_RULE = 'Delete files or history';
+
 function kindOf(command) {
   const text = String(command || '');
   for (const [label, commands] of KINDS) {
@@ -171,4 +184,4 @@ function createGuard({ onAsk = () => {}, onCancel = () => {}, policy = () => und
   };
 }
 
-module.exports = { ANSWER_MS, KINDS, HEAVY, ASK_RULES, DEFAULT_FREE_BRANCHES, permissionsFor, kindOf, isFreePush, isFreePushWords, newPipePath, askPipe, createGuard };
+module.exports = { commandOf, NO_RULE, ANSWER_MS, KINDS, HEAVY, ASK_RULES, DEFAULT_FREE_BRANCHES, permissionsFor, kindOf, isFreePush, isFreePushWords, newPipePath, askPipe, createGuard };

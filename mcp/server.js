@@ -59,6 +59,7 @@ server.registerTool('add_task', {
     depends_on: z.array(z.string()).max(20).optional().describe('Ids of tasks that must be finished first'),
     acceptance: z.array(z.string().max(300)).max(20).optional().describe('Checkable criteria: a command, a test, an observable behaviour'),
     priority: z.number().optional().describe('Higher runs first'),
+    role: z.enum(['dev', 'person']).optional().describe('"person" for what only the person can do (an account, a payment, a key, a legal decision): it is shown to them at once and no agent works on it'),
   },
 }, wrap(tools.addTask));
 

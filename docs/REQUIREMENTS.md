@@ -139,6 +139,9 @@ Status: all implemented. "Test" names the test file in `test/`.
 | R47 | A video is a brief, then a script of scenes, then clips: the agent writes, the person edits, and each generation is priced and started by the person. | `src/studio.js` | pilot |
 | R48 | The person is told, not only shown: a daily brief of every project, a reminder for what has waited more than three hours, and the next steps the autopilot would take, offered as one-click suggestions when it is off. | `src/brief.js`, `app/main.js` | pilot |
 | R49 | One conversation covers every project: the chat agent sees all boards, names the project in each action, and keeps its own files in the data folder, not in any project. | `chat.place`, `tools.allProjects` | pilot |
+| R50 | Work does not depend on a window being open: closed, the app stays in the tray with the autopilot and agents running; only Quit stops them. | `app/main.js` | ui |
+| R51 | What only a person can do is a task of its own: planned as such, shown at once, never given to an agent, and it gates only what depends on it. | `orchestrator.decide` (role person), `orchestrator.answer` | pilot |
+| R52 | A person may allow one command in one project for good; each use is journaled, rules can be removed, and deleting is never one. | `guard.commandOf`, `ui` rules | pilot |
 | R34 | The panel is reachable only from the machine it runs on, and only by the page it served. | `src/ui.js` (loopback, Host check, token) | ui |
 
 ### Stay light and observable

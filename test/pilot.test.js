@@ -172,3 +172,34 @@ test('one conversation sees every project and keeps its files in the data folder
   assert.deepStrictEqual(panel.call('chat/@home').messages, []);
   assert.strictEqual(chat.HOME, '@home');
 });
+
+test('a task only the person can do is shown at once, is never given to an agent, and unblocks what depends on it', async (t) => {
+  const orchestrator = require('../src/orchestrator');
+  const dir = path.join(root, 'mine');
+  fs.mkdirSync(dir);
+  const p = store.addProject({ name: 'Mine', path: dir, goal: 'Sell things' });
+  const key = store.addTask(p.slug, { title: 'Create the payment account', body: 'Open an account at the provider and write the key into .env', role: 'person', created_by: 'dev' });
+  store.addTask(p.slug, { title: 'Charge a customer', depends_on: [key.id], created_by: 'dev' });
+  const worked = [];
+  const engine = fakeEngine(({ mission }) => { worked.push(mission.task); return report('done', 'ok'); });
+  const panel = await require('../src/ui').createPanel({ engine, config: { tickMs: 20, review: 'none' } });
+  t.after(() => panel.close());
+  panel.call('start/mine', {});
+  let s = null;
+  for (let i = 0; i < 200 && !(s && s.pending.some((x) => x.kind === 'person')); i++) { s = panel.call('state'); await new Promise((r) => setTimeout(r, 20)); }
+  assert.ok(s.pending.some((x) => x.kind === 'person' && x.slug === 'mine' && /payment account/.test(x.text)), 'it waits for the person');
+  assert.deepStrictEqual(worked, [], 'no agent works on it, and what depends on it waits');
+  panel.call('answer/mine', { task: key.id, text: 'account open, key is in .env' });
+  for (let i = 0; i < 300 && store.requireProject('mine').tasks[1].status !== 'done'; i++) await new Promise((r) => setTimeout(r, 20));
+  const tasks = store.requireProject('mine').tasks;
+  assert.deepStrictEqual(tasks.map((x) => x.status), ['done', 'done']);
+  assert.deepStrictEqual(worked.filter(Boolean), [tasks[1].id], 'only the dependent task went to an agent');
+  panel.call('stop/mine', {});
+});
+
+test('a standing rule names one command in one project, and deleting never becomes one', () => {
+  const { commandOf, NO_RULE } = require('../src/guard');
+  assert.deepStrictEqual(commandOf('cd app && git push origin main'), { kind: 'Server or production', command: 'git push' });
+  assert.strictEqual(commandOf('rm -rf build').kind, NO_RULE);
+  assert.strictEqual(commandOf('ls'), null);
+});

@@ -78,6 +78,10 @@ function decide(p, ctx) {
     if (why) { escalated.add(t.id); actions.push({ type: 'need', task: t.id, kind: 'escalation', text: `Stopped retrying: ${why}. Read the comments, then answer with a decision or a hint.` }); }
   }
 
+  // What only the person can do (an account, a payment, a key, a legal decision) is shown to
+  // them from the moment it is planned, not when the work reaches it.
+  for (const t of p.tasks) if (t.role === 'person' && t.status === 'todo' && !t.needs) actions.push({ type: 'need', task: t.id, kind: 'person', text: t.body || t.title });
+
   const used = spent(ctx.missions, p);
   if (cfg.tokenBudget && used >= cfg.tokenBudget && !p.needs) {
     actions.push({ type: 'need', kind: 'budget', text: `The token budget is spent (${used} of ${cfg.tokenBudget}). Raise config.tokenBudget and resume, or stop here.` });
@@ -100,6 +104,7 @@ function decide(p, ctx) {
     .sort((a, b) => (b.priority || 0) - (a.priority || 0) || num(a) - num(b));
   for (const t of ready) {
     const role = t.role || 'dev';
+    if (role === 'person') continue;
     if (!withRole(role).length) { actions.push({ type: 'need', task: t.id, kind: 'agent', text: `No agent has the role "${role}". Add one with add-agent --roles ${role}, then answer.` }); continue; }
     if (slots <= 0) continue;
     const agent = free(role, { prefer: t.owner });
@@ -141,6 +146,12 @@ function answer(slug, ref, text, by = 'user') {
   if (!t) throw new Error(`Task not found: ${ref}`);
   const kind = t.needs ? t.needs.kind : 'blocked';
   if (kind === 'review') throw new Error(`${store.ticketId(p, t)} waits for a review: use approve or return.`);
+  if (kind === 'person') {
+    store.commentTask(p.slug, t.id, { by, text: `Done by the person: ${text || 'done'}` });
+    store.updateTask(p.slug, t.id, { status: 'done', needs: null });
+    journal.append(p, 'inbox.answered', { task: t.id, kind, by });
+    return `${store.ticketId(p, t)} is done.`;
+  }
   store.commentTask(p.slug, t.id, { by, text: `Answer: ${text}` });
   const status = t.status === 'blocked' ? (t.owner ? 'doing' : 'todo') : t.status;
   // After an escalation the next attempt starts fresh; after a question the agent resumes where it asked.

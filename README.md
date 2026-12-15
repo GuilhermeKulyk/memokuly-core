@@ -102,6 +102,28 @@ that waits for you for more than three hours is marked and you are reminded of i
 It never publishes, never spends credits, never answers or approves for you. A project can be
 left out of it in its Settings tab.
 
+### Working with the window closed
+
+Closing the window leaves Memokuly in the system tray (a green dot): the autopilot and the
+agents go on, and notifications still arrive. The tray menu opens the window, switches the
+autopilot, turns this behaviour off, starts the app with Windows (off unless you tick it), and
+quits, which is what stops the agents.
+
+### What only you can do
+
+Some steps cannot be done by an agent: opening an account, paying, handing over a key, a legal
+or business decision, publishing to a store. The planner writes each one as a task for the
+**person**, with the steps and what to write back. It is shown at the top of the project and on
+the first screen from the moment it is planned, no agent touches it, the tasks that need it
+wait, and everything else goes on. "I did it" finishes it.
+
+### Standing rules
+
+When an agent asks to run a heavy command, "Always allow in this project" turns that one
+command (for example `git push`) into a rule for that project: it is not asked again, and each
+use is written in the project journal. Rules are listed and removed in the project Settings.
+Deleting files or history never becomes a rule.
+
 ### One conversation about everything
 
 On the first screen the chat is with the same agent (Jairo by default), but about **all

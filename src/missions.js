@@ -166,6 +166,7 @@ const ROLE_RULES = {
   plan: () => [
     'You are planning, not building: do not change project files.',
     'Read the project, then break the goal into tasks with add_task. Each task must be small enough for one agent to finish and prove in one sitting, carry acceptance criteria that can be checked (a command, a test, a behaviour someone can observe), name the tasks it depends on, and have a complexity (low, medium, high).',
+    'What only the person can do is a task with role "person": creating an account somewhere, paying, giving a key or a credential, signing, deciding a legal or business matter, publishing to a store. Its title says what to do, its body gives the exact steps and what to write back (never ask for a secret to be pasted: say where to put it, such as a file the project ignores). The tasks that need the result depend on it; everything else goes on without it, with a stand-in that is clearly marked. Never fake one of these, and never create an account or accept terms yourself.',
     'Prefer few tasks with clear boundaries that do not edit the same files. Do not create tasks for work that already exists, and do not pad the plan.',
   ],
 };

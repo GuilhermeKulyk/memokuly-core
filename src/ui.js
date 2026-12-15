@@ -24,7 +24,7 @@ const higgsfield = require('./higgsfield');
 const studio = require('./studio');
 const pilot = require('./pilot');
 const brief = require('./brief');
-const { createGuard } = require('./guard');
+const { createGuard, commandOf, NO_RULE } = require('./guard');
 
 // What makes a folder look like a project, for the list of folders found on the machine.
 const MARKERS = ['package.json', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod', 'pom.xml', 'build.gradle', 'composer.json', 'Gemfile', 'pubspec.yaml', 'index.html'];
@@ -61,12 +61,22 @@ async function createPanel({ engine = null, config = {} } = {}) {
   const runs = new Map(); // slug -> { handle, live: Map(mission -> what it is doing) }
   const ended = new Map(); // slug -> how the last run ended
   const approvals = new Map(); // id -> request waiting for the person
+  const rules = () => (store.readJson('settings.json', {}).rules || []).filter((r) => r && r.project && r.command);
+  const saveRules = (list) => store.writeJson('settings.json', { ...store.readJson('settings.json', {}), rules: list });
 
   const guard = createGuard({
     policy: orchestrator.guardPolicy(),
     onAsk: (req) => {
       const m = missions.get(String(req.key || '').replace(/^mission:/, ''));
-      approvals.set(req.id, { id: req.id, kind: req.kind, command: String(req.command).slice(0, 2000), agent: m ? m.agent : null, project: m ? m.project : null, task: m ? m.task : null });
+      const known = commandOf(req.command);
+      const rule = known && known.kind !== NO_RULE && m ? known.command : null;
+      // A command the person allowed for good in this project is answered without asking again.
+      if (rule && rules().some((r) => r.project === m.project && r.command === rule)) {
+        journal.append(store.getProject(m.project), 'rule.allowed', { command: rule, agent: m.agent, task: m.task });
+        setImmediate(() => guard.answer(req.id, true));
+        return;
+      }
+      approvals.set(req.id, { id: req.id, kind: req.kind, command: String(req.command).slice(0, 2000), agent: m ? m.agent : null, project: m ? m.project : null, task: m ? m.task : null, rule });
     },
     onCancel: (id) => approvals.delete(id),
   });
@@ -245,7 +255,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
     roots: rootsState(store.listProjects()),
     projects: store.listProjects().map(projectState),
     agents: store.listAgents().map((a) => ({ id: a.id, name: a.name, engine: a.engine, model: a.model, roles: store.rolesOf(a), parallel: a.parallel || 1 })),
-    approvals: [...approvals.values()],
+    approvals: [...approvals.values()], rules: rules(),
   });
 
   // POST routes. Each returns a short message or nothing; errors become { error }.
@@ -314,7 +324,12 @@ async function createPanel({ engine = null, config = {} } = {}) {
     'vid-cost': async (b, slug) => ({ data: { credits: await studio.sceneCost(slug, b.video, b.n) } }),
     'vid-generate': (b, slug) => { studio.generateScene(slug, b.video, b.n).catch(() => { /* shown on the scene */ }); },
     'vid-post': (b, slug) => { studio.toPost(slug, b.video, b.n, b.account); },
-    'approval': (b) => { guard.answer(Number(b.id), b.allow === true); approvals.delete(Number(b.id)); },
+    'approval': (b) => {
+      const a = approvals.get(Number(b.id));
+      if (a && b.always === true && b.allow === true && a.rule && a.project && !rules().some((r) => r.project === a.project && r.command === a.rule)) saveRules([...rules(), { project: a.project, command: a.rule, at: new Date().toISOString() }]);
+      guard.answer(Number(b.id), b.allow === true); approvals.delete(Number(b.id));
+    },
+    'rule-remove': (b) => { saveRules(rules().filter((r) => !(r.project === b.project && r.command === b.command))); },
   };
 
   const videoErrors = new Map();

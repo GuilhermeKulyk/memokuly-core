@@ -246,6 +246,8 @@ Object.assign(STR, {
 const span = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 Object.assign(STR, { chatHome: ['Talk about everything: ask how all the projects are, what to do first, or ask for work in any of them.', 'Converse sobre tudo: pergunte como estão os projetos, o que fazer primeiro, ou peça trabalho em qualquer um deles.'], allProjects: ['all projects', 'todos os projetos'] });
 const chatSlug = () => (showHome && !creating && !showConn && state && state.projects.length ? '@home' : state && P() ? P().slug : null);
+Object.assign(STR, { kPerson: ['has something only you can do', 'tem algo que só você pode fazer'], yours: ['Only you can do this', 'Só você pode fazer isto'], didIt: ['I did it', 'Já fiz'], didHint: ['What you did, or what the agents need to know (never paste a password or a key here)', 'O que você fez, ou o que os agentes precisam saber (nunca cole senha ou chave aqui)'],
+  always: ['Always allow in this project', 'Sempre permitir neste projeto'], rulesTitle: ['Commands always allowed', 'Comandos sempre permitidos'], rulesWhy: ['Agents run these in the project without asking you again. Deleting is always asked.', 'Os agentes rodam estes no projeto sem perguntar de novo. Apagar é sempre perguntado.'] });
 const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
 const $ = (id) => document.getElementById(id);
 
@@ -362,7 +364,7 @@ function goto(slug, to) {
   if (tab === 'promo') refreshMk();
 }
 function needText(x) {
-  const k = { question: 'kQuestion', escalation: 'kEscalation', review: 'kReview', blocked: 'kBlocked', approval: 'kApproval', goal: 'kGoal' }[x.kind];
+  const k = { person: 'kPerson', question: 'kQuestion', escalation: 'kEscalation', review: 'kReview', blocked: 'kBlocked', approval: 'kApproval', goal: 'kGoal' }[x.kind];
   if (x.kind === 'posts') return `${x.count} ${t('kPosts')}`;
   if (x.kind === 'publish') return `${x.count} ${t('kPublish')}`;
   return [t(k || 'kEscalation'), x.text].filter(Boolean).join(': ');
@@ -514,18 +516,18 @@ function head(p) {
 
 function approvalsBox(list) {
   return list.map((a) => h('div', { class: 'alert bad' }, h('b', {}, `${t('approvals')} · ${a.kind}${a.agent ? ` · ${a.agent}` : ''}${a.project ? ` · ${a.project}` : ''}`), h('pre', { class: 'mono' }, a.command),
-    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => act('approval', { id: a.id, allow: true }) }, t('allow')), h('button', { onclick: () => act('approval', { id: a.id, allow: false }) }, t('deny')))));
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => act('approval', { id: a.id, allow: true }) }, t('allow')), h('button', { onclick: () => act('approval', { id: a.id, allow: false }) }, t('deny')), a.rule ? h('button', { class: 'ghost', onclick: () => act('approval', { id: a.id, allow: true, always: true }) }, `${t('always')}: ${a.rule}`) : null)));
 }
 
 function inboxBox(p) {
   if (!p.inbox.length) return null;
   return h('div', { style: 'display:grid;gap:8px' }, h('h2', {}, `${t('inbox')} (${p.inbox.length})`), p.inbox.map((i) => {
-    const input = h('input', { placeholder: i.kind === 'review' ? t('reason') : t('answerHint') });
+    const input = h('input', { placeholder: i.kind === 'review' ? t('reason') : i.kind === 'person' ? t('didHint') : t('answerHint') });
     const send = (path) => act(`${path}/${p.slug}`, { task: i.task, text: input.value.trim() });
     const buttons = i.scope === 'project' ? [h('button', { class: 'primary', onclick: () => act(`resume/${p.slug}`) }, t('resume'))]
       : i.kind === 'review' ? [input, h('button', { class: 'primary', onclick: () => send('approve') }, t('approve')), h('button', { onclick: () => send('return') }, t('sendBack'))]
-        : [input, h('button', { class: 'primary', onclick: () => send('answer') }, t('answer'))];
-    return h('div', { class: 'alert warn' }, h('div', { class: 'row' }, h('b', {}, i.task || p.name), h('span', { class: 'badge warn' }, i.kind), i.title ? h('span', {}, i.title) : null), h('pre', {}, i.text),
+        : [input, h('button', { class: 'primary', onclick: () => send('answer') }, t(i.kind === 'person' ? 'didIt' : 'answer'))];
+    return h('div', { class: 'alert warn', style: i.kind === 'person' ? 'border-width:2px' : '' }, h('div', { class: 'row' }, h('b', {}, i.task || p.name), h('span', { class: 'badge warn' }, i.kind === 'person' ? `★ ${t('yours')}` : i.kind), i.title ? h('span', {}, i.title) : null), h('pre', {}, i.text),
       h('div', { class: 'row', style: 'flex-wrap:nowrap' }, buttons));
   }));
 }
@@ -568,6 +570,7 @@ function settingsBox(p) {
     review: h('select', {}, ...['agent', 'human', 'none'].map((v) => h('option', { value: v, selected: p.config.review === v }, t(who[v])))), tokenBudget: h('input', { type: 'number', min: 0, value: p.config.tokenBudget || '' }) };
   return h('div', { class: 'card', style: 'display:grid;gap:12px;max-width:820px' }, field(t('goal'), f.goal),
     h('div', { class: 'row' }, h('button', { class: `switch${p.auto ? ' on' : ''}`, onclick: () => act(`pilot-project/${p.slug}`, { on: !p.auto }) }), h('div', {}, h('div', {}, t('pilotHere')), h('div', { class: 'hint' }, t('pilotHereWhy')))),
+    state.rules.some((r) => r.project === p.slug) ? h('div', {}, h('div', {}, t('rulesTitle')), h('div', { class: 'hint' }, t('rulesWhy')), state.rules.filter((r) => r.project === p.slug).map((r) => h('div', { class: 'row' }, h('span', { class: 'mono grow' }, r.command), h('button', { class: 'ghost small', onclick: () => act('rule-remove', { project: r.project, command: r.command }) }, t('remove'))))) : null,
     h('details', {}, h('summary', {}, t('advanced')),
       h('div', { style: 'display:grid;gap:12px;margin-top:10px' }, field(t('verify'), f.verify, t('verifyWhy')), field(t('setup'), f.setup, t('setupWhy')), field(t('review'), f.review, t('reviewWhy')),
         field(t('concurrency'), f.concurrency, t('concurrencyWhy')), field(t('rounds'), f.rounds, t('roundsWhy')), field(t('budget'), f.tokenBudget, t('budgetWhy')))),
@@ -786,7 +789,7 @@ function render() {
       paint('mkProfile', [p.slug, mk.profile, mk.accounts.length], () => mkProfile(p));
     }
   } else if (tab === 'activity') paint('activity', [p.slug, p.events.length && p.events[0].at], () => activityBox(p));
-  else paint('settings', [p.slug, p.goal, p.verify, p.setup, p.config, p.auto], () => settingsBox(p));
+  else paint('settings', [p.slug, p.goal, p.verify, p.setup, p.config, p.auto, state.rules], () => settingsBox(p));
   paint('drawer', [p.slug, openTask, openTask && p.tasks.find((k) => k.id === openTask)], () => drawer(p));
 }
 
