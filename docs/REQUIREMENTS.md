@@ -132,6 +132,11 @@ Status: all implemented. "Test" names the test file in `test/`.
 | R40 | Paid generation (Higgsfield) is described by agents and started only by the person, after seeing the cost. The tool is a pinned release checked by hash. | `src/higgsfield.js`, `marketing.generateVideo` | marketing |
 | R41 | The plan's session and weekly usage and their renewal are always visible, read without spending tokens. | `src/usage.js` | marketing |
 | R42 | No credential of a social account is stored: accounts are a network and a name, as signed in on the phone. | `marketing.saveAccount` | marketing |
+| R43 | Proactive by choice: with the autopilot on, the app starts work, asks for launch posts and keeps the posting rhythm on its own; it is off by default and can exclude a project. | `src/pilot.js` (`decide`), `ui.tick` | pilot |
+| R44 | The autopilot never does what only the person may: publish, pay, answer, approve. It stops starting things at 95% of the plan and says why. | `pilot.brake`, `pilot.decide` | pilot |
+| R45 | The autopilot does not loop: a run that ended is not restarted for 30 minutes, one that failed is not restarted at all, and each action is remembered and logged. | `pilot.remember`, `pilot.log` | pilot |
+| R46 | Everything that waits for the person, across projects, is one list on the first screen and a desktop notification. | `ui.pending`, `app/main.js` | ui |
+| R47 | A video is a brief, then a script of scenes, then clips: the agent writes, the person edits, and each generation is priced and started by the person. | `src/studio.js` | pilot |
 | R34 | The panel is reachable only from the machine it runs on, and only by the page it served. | `src/ui.js` (loopback, Host check, token) | ui |
 
 ### Stay light and observable

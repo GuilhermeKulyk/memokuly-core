@@ -21,6 +21,8 @@ const marketing = require('./marketing');
 const phone = require('./phone');
 const usage = require('./usage');
 const higgsfield = require('./higgsfield');
+const studio = require('./studio');
+const pilot = require('./pilot');
 const { createGuard } = require('./guard');
 
 // What makes a folder look like a project, for the list of folders found on the machine.
@@ -97,7 +99,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
     const ticket = (id) => store.ticketId(p, { id });
     return {
       slug: p.slug, name: p.name, path: p.path, exists, git: exists && workspace.gitMode(p), goal: p.goal || '', verify: p.verify || '', setup: p.setup || '',
-      marketing: mkSummary(p.slug),
+      marketing: mkSummary(p.slug), auto: pilot.projectOn(p.slug),
       config: orchestrator.config(p), state: s.state, progress: s.progress, counts: s.tasks, tokens: s.tokens,
       orchestrating: !!run, elsewhere: !run && !!s.orchestrator, ended: ended.get(p.slug) || null,
       branch: exists && workspace.gitMode(p) ? workspace.integrationBranch(p) : null,
@@ -136,7 +138,9 @@ async function createPanel({ engine = null, config = {} } = {}) {
   const run = (extra) => ({ guardPipe: guard.pipe, ...(engine ? { engine } : {}), ...extra });
   const mkSummary = (slug) => {
     const d = marketing.load(slug);
-    return { accounts: d.accounts.length, waiting: d.posts.filter((x) => x.status === 'waiting').length, approved: d.posts.filter((x) => x.status === 'approved').length };
+    const weekAgo = Date.now() - pilot.WEEK_MS;
+    return { accounts: d.accounts.length, waiting: d.posts.filter((x) => x.status === 'waiting').length, approved: d.posts.filter((x) => x.status === 'approved').length,
+      frequency: d.profile.frequency || 0, week: d.posts.filter((x) => Date.parse(x.created_at) > weekAgo && x.status !== 'rejected').length, busy: marketing.isBusy(slug) };
   };
 
   // Where a brand-new project is created unless the person chooses another place: the first
@@ -172,7 +176,54 @@ async function createPanel({ engine = null, config = {} } = {}) {
     return store.addProject({ name, path: dir, goal }).slug;
   }
 
-  const state = () => ({
+  // Everything that waits for the person, in every project, in one list: what the home screen
+  // shows and what becomes a desktop notification.
+  function pending(projects) {
+    const out = [];
+    for (const a of approvals.values()) out.push({ id: `approval:${a.id}`, slug: a.project, project: a.project || '', kind: 'approval', text: a.command.slice(0, 160), tab: 'board' });
+    for (const p of projects) {
+      for (const i of p.inbox) out.push({ id: `${p.slug}:${i.task || 'project'}:${i.kind}`, slug: p.slug, project: p.name, kind: i.kind, text: [i.task, i.title || i.text].filter(Boolean).join(' · ').slice(0, 200), tab: 'board' });
+      if (p.marketing.waiting) out.push({ id: `${p.slug}:posts:${p.marketing.waiting}`, slug: p.slug, project: p.name, kind: 'posts', count: p.marketing.waiting, text: '', tab: 'promo' });
+      if (p.marketing.approved) out.push({ id: `${p.slug}:publish:${p.marketing.approved}`, slug: p.slug, project: p.name, kind: 'publish', count: p.marketing.approved, text: '', tab: 'promo' });
+      if (!p.goal && p.exists) out.push({ id: `${p.slug}:goal`, slug: p.slug, project: p.name, kind: 'goal', text: '', tab: 'board' });
+    }
+    return out;
+  }
+
+  // The pilot's round: look at everything, do the next obvious thing in each project.
+  let held = null;
+  function tick(now = Date.now()) {
+    if (!pilot.isOn()) { held = null; return []; }
+    const projects = store.listProjects().map(projectState).map((p) => ({
+      slug: p.slug, exists: p.exists, goal: p.goal, state: p.state, auto: p.auto, running: p.orchestrating || p.elsewhere, tasks: p.tasks.length,
+      openTasks: p.tasks.filter((x) => ['todo', 'doing', 'review'].includes(x.status) && !x.needs).length, blocked: p.inbox.some((i) => i.scope === 'project'),
+      endedAt: p.ended ? p.ended.at : null, endedStatus: p.ended ? p.ended.status : null, marketing: p.marketing,
+    }));
+    let memory = pilot.forget(pilot.loadMemory(), projects);
+    const plan = pilot.decide({ projects, usage: usage.peek() }, memory, now);
+    if (plan.held && plan.held !== held) pilot.log({ action: 'hold', reason: plan.held });
+    held = plan.held;
+    const done = [];
+    for (const a of plan.actions) {
+      try {
+        if (a.type === 'start') start(a.slug, false);
+        else if (a.type === 'draft') marketing.start(a.slug, 'draft', run({ request: a.request }));
+        memory = pilot.remember(memory, a, now);
+        pilot.log({ action: a.type, slug: a.slug, reason: a.reason });
+        done.push(a);
+      } catch (e) { memory = pilot.remember(memory, a, now); pilot.log({ action: 'error', slug: a.slug, reason: `${a.type}: ${e.message}` }); }
+    }
+    pilot.saveMemory(memory);
+    return done;
+  }
+  const pilotTimer = setInterval(() => { try { tick(); } catch (e) { pilot.log({ action: 'error', reason: e.message }); } }, 30000);
+  pilotTimer.unref();
+
+  const state = () => {
+    const base = baseState();
+    return { ...base, pending: pending(base.projects), pilot: { on: pilot.isOn(), held, log: pilot.recent(14) } };
+  };
+  const baseState = () => ({
     newBase: newBase(),
     usage: usage.peek(), phone: phoneNow(), higgsfield: { ...higgsfield.status(), error: connectError },
     roots: rootsState(store.listProjects()),
@@ -236,6 +287,17 @@ async function createPanel({ engine = null, config = {} } = {}) {
     'hf-install': () => { higgsfield.install().catch((e) => { connectError = e.message; }); },
     'hf-login': () => { higgsfield.login().catch((e) => { connectError = e.message; }); },
     'hf-logout': () => { higgsfield.logout(); },
+    'pilot': (b) => { pilot.configure({ on: b.on === true }); pilot.log({ action: b.on === true ? 'on' : 'off', reason: 'by the person' }); if (b.on === true) setTimeout(() => { try { tick(); } catch { /* next round */ } }, 50); },
+    'pilot-project': (b, slug) => { pilot.configure({ project: store.requireProject(slug).slug, projectOn: b.on === true }); },
+    // The video studio: brief, script, scenes; generating a clip is always the person's click.
+    'vid-save': (b, slug) => { studio.saveVideo(slug, b); },
+    'vid-remove': (b, slug) => { studio.removeVideo(slug, b.video); },
+    'vid-script': (b, slug) => { marketing.start(slug, 'script', run({ request: studio.scriptRequest(studio.videoOf(studio.load(slug), b.video), b.note) })); },
+    'vid-scene': (b, slug) => { studio.saveScene(slug, b.video, b.n, b); },
+    'vid-scene-remove': (b, slug) => { studio.removeScene(slug, b.video, b.n); },
+    'vid-cost': async (b, slug) => ({ data: { credits: await studio.sceneCost(slug, b.video, b.n) } }),
+    'vid-generate': (b, slug) => { studio.generateScene(slug, b.video, b.n).catch(() => { /* shown on the scene */ }); },
+    'vid-post': (b, slug) => { studio.toPost(slug, b.video, b.n, b.account); },
     'approval': (b) => { guard.answer(Number(b.id), b.allow === true); approvals.delete(Number(b.id)); },
   };
 
@@ -243,6 +305,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
   let connectError = null;
   function marketingState(slug) {
     const s = marketing.state(slug);
+    s.studio = studio.state(slug);
     for (const x of s.posts) { x.generating = marketing.isGenerating(slug, x.id); x.video_error = videoErrors.get(`${slug}:${x.id}`) || null; if (x.generating) videoErrors.delete(`${slug}:${x.id}`); }
     return s;
   }
@@ -265,8 +328,9 @@ async function createPanel({ engine = null, config = {} } = {}) {
   }
 
   return {
-    call,
+    call, tick,
     async close() {
+      clearInterval(pilotTimer);
       for (const p of store.listProjects()) { try { chat.stop(p.slug); marketing.stop(p.slug); } catch { /* nothing running */ } }
       for (const run of runs.values()) run.handle.stop();
       await Promise.allSettled([...runs.values()].map((r) => r.handle.done));

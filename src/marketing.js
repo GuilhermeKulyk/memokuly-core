@@ -17,6 +17,7 @@ const router = require('./router');
 const workspace = require('./workspace');
 const phone = require('./phone');
 const higgsfield = require('./higgsfield');
+const studio = require('./studio');
 
 const TYPES = ['image', 'video', 'reel', 'story', 'carousel', 'text'];
 const STATUS = ['waiting', 'approved', 'change', 'rejected', 'publishing', 'posted', 'failed'];
@@ -222,6 +223,8 @@ const tools = {
   brief(ctx, { project } = {}) { marketer(ctx); const p = projectOf(ctx, project); return brief(load(p.slug), p); },
   draft(ctx, { project, ...v }) { marketer(ctx); const p = projectOf(ctx, project); const post = addPost(p.slug, v, ctx.agent || 'user'); return `Post ${post.id} drafted for ${post.network}. It waits for the person's approval.`; },
   revise(ctx, { project, post, ...v }) { marketer(ctx); const p = projectOf(ctx, project); const out = revisePost(p.slug, post, v); return `Post ${out.id} rewritten. It waits for the person again.`; },
+  videoBrief(ctx, { project, video }) { marketer(ctx); return studio.tools.brief(ctx, { video }, projectOf(ctx, project)); },
+  videoWrite(ctx, { project, ...v }) { marketer(ctx); return studio.tools.write(ctx, v, projectOf(ctx, project)); },
   report(ctx, { ok, link, note }) { const { slug, post } = publishing(ctx); report(slug, post.id, { ok: ok === true, link, note }); actions.delete(ctx.key); return ok ? `Post ${post.id} recorded as published.` : `Post ${post.id} recorded as failed.`; },
   async screen(ctx) { const { serial } = publishing(ctx); return (await phone.readScreen(serial)).slice(0, 160).map((i) => `${i.x},${i.y} ${i.clickable ? '[tap] ' : ''}${[i.text, i.label && i.label !== i.text ? `(${i.label})` : '', i.id ? `#${i.id}` : ''].filter(Boolean).join(' ')}`).join('\n') || '(nothing readable on the screen)'; },
   async screenshot(ctx) { const { serial } = publishing(ctx); return phone.screenshot(serial); },
@@ -247,11 +250,12 @@ const agentFor = () => store.listAgents().find((a) => store.rolesOf(a).includes(
 
 function systemPrompt(agent, p, kind, post, acc) {
   const base = `You are ${agent.name}, responsible for promoting the project "${p.name}" (folder: ${p.path}) inside Memokuly. You do not change project files.`;
-  if (kind === 'draft') return [base,
+  if (kind !== 'publish') return [base,
     'Your job now: draft posts for the person to approve. Call marketing_brief first: it has the profile (audience, tone, content pillars, what to avoid), the registered accounts and the posts already in the queue.',
     'Read the project (README, recent changes, what was just finished) so every post says something true and specific about it. Never invent features, numbers, testimonials or results.',
     'Write each post for its network and account: the length, format and habits of that network, in the profile\'s language and tone, with the call to action and link when they fit. Vary the content pillars and do not repeat posts already in the queue.',
     'Create each one with draft_post. For a picture or video that already exists in the project, pass its path as media. For a video that should be generated, describe it in video_prompt (only when the brief says video is available): the person decides whether to pay for it. Otherwise describe in "idea" the picture or video the person should provide.',
+    'When asked for a video script: call video_brief for the subject, context, goal, format and limits, then save it with write_video_script. Open with a hook that earns the first two seconds. Each scene has "visual" (one self-contained shot a video model can generate: who or what, where, the action, camera and light; no text in the picture unless asked), "narration" (what is said), "text" (short words on screen) and "seconds". Stay near the target length, end on the call to action, and write the caption that goes with the video.',
     'A post marked "change" has the person\'s note: rewrite it with revise_post. Nothing you draft is published: the person approves each post.',
     'Finish with a short summary, in the person\'s language, of what you drafted and what you still need from them.'].join('\n');
   return [base,
@@ -282,7 +286,7 @@ function start(slug, kind, { engine = require('./engine'), guardPipe = null, pos
   const agent = agentFor();
   if (!agent) throw new Error('No agent has the role "marketing".');
   const d = load(p.slug);
-  if (!d.accounts.length) throw new Error('Register at least one account first.');
+  if (kind !== 'script' && !d.accounts.length) throw new Error('Register at least one account first.');
   let post = null;
   let prompt;
   if (kind === 'publish') {
@@ -353,4 +357,4 @@ async function generateVideo(slug, id, deps = {}) {
   } finally { generating.delete(k); }
 }
 
-module.exports = { TYPES, STATUS, load, saveProfile, saveAccount, removeAccount, addPost, revisePost, decide, edit, removePost, begin, report, tools, state, start, stop, recover, agentFor, videoCost, generateVideo, isGenerating: (slug, id) => generating.has(`${slug}:${id}`), fullCaption, systemPrompt };
+module.exports = { TYPES, STATUS, load, saveProfile, saveAccount, removeAccount, addPost, revisePost, decide, edit, removePost, begin, report, tools, state, start, stop, recover, agentFor, videoCost, generateVideo, isGenerating: (slug, id) => generating.has(`${slug}:${id}`), isBusy: (slug) => turns.has(slug), fullCaption, systemPrompt };

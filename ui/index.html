@@ -102,6 +102,13 @@
   .post img, .post video { max-width: 100%; max-height: 220px; border-radius: 8px; background: #000; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; } .chips label { display: inline-flex; gap: 5px; align-items: center; padding: 3px 10px; border: 1px solid var(--line); border-radius: 99px; cursor: pointer; color: var(--text); font-size: 13px; }
   .chips input { width: auto; }
+  .switch { width: 46px; height: 26px; border-radius: 99px; background: var(--raise); border: 1px solid var(--line); position: relative; padding: 0; flex: none; }
+  .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--soft); transition: left .18s, background .18s; }
+  .switch.on { background: var(--accent); border-color: var(--accent); } .switch.on::after { left: 23px; background: var(--accent-text); }
+  .need { display: flex; gap: 10px; align-items: center; padding: 9px 4px; border-top: 1px solid var(--line); cursor: pointer; border-radius: 6px; } .need:hover { background: var(--raise); }
+  .scene { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; background: var(--bg); }
+  .scene video { max-height: 260px; max-width: 100%; border-radius: 8px; background: #000; justify-self: start; }
+  .video { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
   .shot { max-height: 460px; border-radius: 14px; border: 1px solid var(--line); justify-self: start; }
   @media (max-width: 1100px) { body { grid-template-columns: 210px minmax(0, 1fr); } #chat { display: none; } }
 </style>
@@ -209,6 +216,24 @@ Object.assign(STR, {
   newPost: ['+ Post by hand', '+ Post à mão'], caption: ['Text of the post', 'Texto do post'], postType: ['Type', 'Tipo'], account: ['Account', 'Conta'], noPosts: ['No posts yet. Ask the agent for some, or write one by hand.', 'Nenhum post ainda. Peça ao agente, ou escreva um à mão.'],
   suggested: ['suggested for', 'sugerido para'],
 });
+Object.assign(STR, {
+  homeNav: ['Home', 'Início'], pilotTitle: ['Autopilot', 'Piloto automático'], pilotOn: ['On', 'Ligado'], pilotOff: ['Off', 'Desligado'],
+  pilotWhy: ['When on, Memokuly acts by itself: it starts the agents wherever there is work, asks for launch posts when a project is finished, keeps the weekly rhythm of posts, and holds everything when your plan reaches 95%. It never publishes, never spends credits and never answers for you: those wait here.', 'Ligado, o Memokuly age sozinho: inicia os agentes onde há trabalho, pede os posts de lançamento quando um projeto termina, mantém o ritmo semanal de posts e segura tudo quando seu plano chega a 95%. Ele nunca publica, nunca gasta créditos e nunca responde por você: isso espera aqui.'],
+  pilotHeld: ['On hold:', 'Em espera:'], needYou: ['Needs you', 'Precisa de você'], nothingNeeds: ['Nothing waits for you.', 'Nada esperando você.'], workingNow: ['Working now', 'Trabalhando agora'],
+  pilotLog: ['What the autopilot did', 'O que o piloto fez'], pilotQuiet: ['Nothing yet.', 'Nada ainda.'], openIt: ['Open', 'Abrir'],
+  kQuestion: ['has a question for you', 'tem uma pergunta para você'], kEscalation: ['needs a decision', 'precisa de uma decisão'], kReview: ['has a review for you', 'tem uma revisão para você'], kBlocked: ['is blocked', 'está travado'],
+  kPosts: ['post(s) to approve', 'post(s) para aprovar'], kPublish: ['post(s) ready to publish', 'post(s) prontos para publicar'], kApproval: ['An agent wants to run a command', 'Um agente quer rodar um comando'], kGoal: ['needs you to say what you want done', 'precisa que você diga o que quer pronto'],
+  aStart: ['started the agents', 'iniciou os agentes'], aDraft: ['asked for posts', 'pediu posts'], aHold: ['is holding', 'está segurando'], aError: ['could not', 'não conseguiu'], aOn: ['was turned on', 'foi ligado'], aOff: ['was turned off', 'foi desligado'],
+  pilotHere: ['Autopilot in this project', 'Piloto automático neste projeto'], pilotHereWhy: ['Off: this project only moves when you click.', 'Desligado: este projeto só anda quando você clica.'],
+  studio: ['Video studio', 'Estúdio de vídeo'], studioWhy: ['Plan a video before spending anything: say the subject and the context, ask for the script, adjust each scene, see its cost, and generate only what you want. A finished clip becomes a post.', 'Planeje o vídeo antes de gastar: diga o assunto e o contexto, peça o roteiro, ajuste cada cena, veja o custo e gere só o que quiser. O clipe pronto vira post.'],
+  newVideo: ['+ New video', '+ Novo vídeo'], vTitle: ['Title', 'Título'], vSubject: ['Subject: what is this video about?', 'Assunto: sobre o que é este vídeo?'], vContext: ['Context: facts, details, what just happened', 'Contexto: fatos, detalhes, o que acabou de acontecer'],
+  vGoal: ['What it is for', 'Para que serve'], vFormat: ['Format', 'Formato'], vStyle: ['Look and feel', 'Estilo visual'], vStyleHint: ['e.g. warm light, close shots, handheld', 'ex.: luz quente, planos fechados, câmera na mão'], vSeconds: ['Target length (seconds)', 'Duração alvo (segundos)'], vModel: ['Video model', 'Modelo de vídeo'],
+  gAwareness: ['make it known', 'tornar conhecido'], gLaunch: ['launch', 'lançamento'], gTutorial: ['teach how to use', 'ensinar a usar'], gProof: ['show results', 'mostrar resultado'], gOffer: ['an offer', 'uma oferta'], gBehind: ['behind the scenes', 'bastidores'],
+  fVertical: ['Vertical (Reels, TikTok, Shorts)', 'Vertical (Reels, TikTok, Shorts)'], fSquare: ['Square (feed)', 'Quadrado (feed)'], fWide: ['Wide (YouTube)', 'Horizontal (YouTube)'],
+  saveBrief: ['Save', 'Salvar'], editBrief: ['Edit', 'Editar'], askScript: ['Ask for the script', 'Pedir o roteiro'], reScript: ['Rewrite the script', 'Reescrever o roteiro'], scriptNote: ['Anything specific? (optional)', 'Algo específico? (opcional)'],
+  hook: ['Hook', 'Gancho'], vCaption: ['Caption', 'Legenda'], sceneN: ['Scene', 'Cena'], sVisual: ['What is seen', 'O que se vê'], sNarration: ['What is said', 'O que se fala'], sText: ['Words on screen', 'Texto na tela'], sSeconds: ['Seconds', 'Segundos'],
+  saveScene: ['Save scene', 'Salvar cena'], addScene: ['+ Scene', '+ Cena'], noScript: ['No script yet. Ask for one, or add the scenes yourself.', 'Sem roteiro ainda. Peça um, ou adicione as cenas você mesmo.'], toPost: ['Make it a post', 'Virar post'], mkBusyScript: ['is writing the script…', 'está escrevendo o roteiro…'],
+});
 const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
 const $ = (id) => document.getElementById(id);
 
@@ -223,7 +248,7 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 
-let state = null, current = localStorage.getItem('memokuly.project'), tab = 'board', openTask = null, creating = false, adding = false, chatState = null, showConn = false, mk = null, askingPosts = false, newPost = false, shot = null;
+let state = null, current = localStorage.getItem('memokuly.project'), tab = 'board', openTask = null, creating = false, adding = false, chatState = null, showConn = false, showHome = true, newVideo = false, editVideo = null, addScene = null, mk = null, askingPosts = false, newPost = false, shot = null;
 const costs = {};
 const painted = {};
 
@@ -266,7 +291,7 @@ function clearCenter() {
   $('center').replaceChildren();
   for (const id of Object.keys(painted)) if (!['sideBox', 'barBox', 'msgBox'].includes(id)) delete painted[id];
 }
-function select(slug) { showConn = false; mk = null; current = slug; localStorage.setItem('memokuly.project', slug); openTask = null; adding = false; creating = false; chatState = null; clearCenter(); render(); refreshChat(); }
+function select(slug) { showConn = false; showHome = false; mk = null; current = slug; localStorage.setItem('memokuly.project', slug); openTask = null; adding = false; creating = false; chatState = null; clearCenter(); render(); refreshChat(); }
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -303,8 +328,10 @@ function phonePill() {
 const phoneReady = () => state.phone.devices.some((d) => d.state === 'device');
 function sidebar() {
   return [h('div', { class: 'logo' }, 'Memokuly', h('span', { class: 'grow' }), h('button', { class: 'small', title: t('theme'), onclick: toggleTheme }, '◐')),
-    h('h2', { style: 'padding:0 8px' }, t('projects')),
-    state.projects.map((p) => h('div', { class: `proj${p.slug === current && !creating && !showConn ? ' sel' : ''}`, onclick: () => select(p.slug) },
+    state.projects.length ? h('button', { class: `navbtn${showHome && !creating && !showConn ? ' on' : ''}`, onclick: () => { showHome = true; creating = false; showConn = false; clearCenter(); render(); } }, '⌂', t('homeNav'), h('span', { class: 'grow' }),
+      state.pending.filter((x) => x.kind !== 'goal').length ? h('span', { class: 'count' }, state.pending.filter((x) => x.kind !== 'goal').length) : null, state.pilot.on ? h('span', { class: 'dot on', title: t('pilotTitle') }) : null) : null,
+    h('h2', { style: 'padding:6px 8px 0' }, t('projects')),
+    state.projects.map((p) => h('div', { class: `proj${p.slug === current && !creating && !showConn && !showHome ? ' sel' : ''}`, onclick: () => select(p.slug) },
       h('div', { class: 'top' }, h('span', { class: `dot${p.orchestrating || p.elsewhere ? ' on' : ''}` }), h('span', { class: 'name' }, p.name), p.inbox.length + p.marketing.waiting ? h('span', { class: 'count' }, p.inbox.length + p.marketing.waiting) : null, h('span', { class: 'soft' }, `${p.progress}%`)),
       h('div', { class: 'bar' }, h('i', { style: `width:${p.progress}%` })))),
     h('button', { class: `navbtn${creating ? ' on' : ''}`, onclick: () => { creating = true; showConn = false; clearCenter(); render(); } }, t('newProject')),
@@ -312,6 +339,45 @@ function sidebar() {
     h('button', { class: `navbtn${showConn ? ' on' : ''}`, onclick: () => { showConn = true; creating = false; clearCenter(); render(); } }, '⚙', t('connections')),
     h('div', { style: 'padding:0 4px' }, phonePill()),
     usageBox(false)];
+}
+
+function goto(slug, to) {
+  if (!state.projects.some((p) => p.slug === slug)) return;
+  select(slug);
+  tab = to || 'board';
+  clearCenter();
+  render();
+  if (tab === 'promo') refreshMk();
+}
+function needText(x) {
+  const k = { question: 'kQuestion', escalation: 'kEscalation', review: 'kReview', blocked: 'kBlocked', approval: 'kApproval', goal: 'kGoal' }[x.kind];
+  if (x.kind === 'posts') return `${x.count} ${t('kPosts')}`;
+  if (x.kind === 'publish') return `${x.count} ${t('kPublish')}`;
+  return [t(k || 'kEscalation'), x.text].filter(Boolean).join(': ');
+}
+// The first screen: the autopilot switch, what waits for the person in every project, who is
+// working now and what the autopilot did on its own.
+function startView() {
+  const pl = state.pilot;
+  const running = state.projects.flatMap((p) => p.running.map((m) => ({ ...m, project: p.name, slug: p.slug })));
+  const did = { start: 'aStart', draft: 'aDraft', hold: 'aHold', error: 'aError', on: 'aOn', off: 'aOff' };
+  const name = (slug) => (state.projects.find((p) => p.slug === slug) || { name: slug || '' }).name;
+  return h('div', { style: 'display:grid;gap:16px;max-width:900px' },
+    h('span', { style: 'font-size:26px;font-weight:750' }, t('homeNav')),
+    h('div', { class: 'card', style: `display:grid;gap:10px${pl.on ? ';border-color:var(--accent)' : ''}` },
+      h('div', { class: 'row' }, h('b', { style: 'font-size:16px' }, t('pilotTitle')), h('span', { class: `badge${pl.on ? ' run' : ''}` }, t(pl.on ? 'pilotOn' : 'pilotOff')), h('span', { class: 'grow' }),
+        h('button', { class: `switch${pl.on ? ' on' : ''}`, title: t('pilotTitle'), onclick: () => act('pilot', { on: !pl.on }) })),
+      h('div', { class: 'soft' }, t('pilotWhy')),
+      pl.on && pl.held ? h('div', { class: 'alert warn' }, `${t('pilotHeld')} ${pl.held}`) : null),
+    h('div', { class: 'card' }, h('h2', {}, `${t('needYou')} (${state.pending.length})`),
+      !state.pending.length ? h('div', { class: 'soft' }, t('nothingNeeds')) : null,
+      state.pending.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, x.tab) }, h('span', { class: 'badge warn' }, x.project || 'Memokuly'), h('span', { class: 'grow' }, needText(x)), h('button', { class: 'small' }, t('openIt'))))),
+    h('div', { class: 'card' }, h('h2', {}, t('workingNow')),
+      !running.length ? h('div', { class: 'soft' }, t('nobody')) : null,
+      running.map((m) => h('div', { class: 'need', onclick: () => goto(m.slug, 'board') }, h('span', { class: 'dot on' }), h('b', {}, m.agent), h('span', { class: 'grow' }, `${m.project}${m.task ? ` · ${m.task}` : ''} · ${m.kind}`), h('span', { class: 'soft' }, m.text || '')))),
+    h('div', { class: 'card' }, h('h2', {}, t('pilotLog')),
+      !pl.log.length ? h('div', { class: 'soft' }, t('pilotQuiet')) : null,
+      h('div', { class: 'log' }, pl.log.map((l) => h('div', {}, h('span', { class: 'soft' }, new Date(l.at).toLocaleTimeString()), h('span', {}, `${t('pilotTitle')} ${t(did[l.action] || 'aError')}`), h('span', { class: 'soft' }, [name(l.slug), l.reason].filter(Boolean).join(' · ')))))));
 }
 
 // Connections: the phone, Higgsfield, the plan and the team of agents, each with what to do next.
@@ -469,6 +535,7 @@ function settingsBox(p) {
     concurrency: h('input', { type: 'number', min: 1, max: 12, value: p.config.concurrency }), rounds: h('input', { type: 'number', min: 1, max: 100, value: p.config.rounds }),
     review: h('select', {}, ...['agent', 'human', 'none'].map((v) => h('option', { value: v, selected: p.config.review === v }, t(who[v])))), tokenBudget: h('input', { type: 'number', min: 0, value: p.config.tokenBudget || '' }) };
   return h('div', { class: 'card', style: 'display:grid;gap:12px;max-width:820px' }, field(t('goal'), f.goal),
+    h('div', { class: 'row' }, h('button', { class: `switch${p.auto ? ' on' : ''}`, onclick: () => act(`pilot-project/${p.slug}`, { on: !p.auto }) }), h('div', {}, h('div', {}, t('pilotHere')), h('div', { class: 'hint' }, t('pilotHereWhy')))),
     h('details', {}, h('summary', {}, t('advanced')),
       h('div', { style: 'display:grid;gap:12px;margin-top:10px' }, field(t('verify'), f.verify, t('verifyWhy')), field(t('setup'), f.setup, t('setupWhy')), field(t('review'), f.review, t('reviewWhy')),
         field(t('concurrency'), f.concurrency, t('concurrencyWhy')), field(t('rounds'), f.rounds, t('roundsWhy')), field(t('budget'), f.tokenBudget, t('budgetWhy')))),
@@ -493,7 +560,7 @@ function drawer(p) {
 // ---------- promotion ----------
 async function refreshMk() {
   const p = state && P();
-  if (!p || tab !== 'promo' || creating || showConn) return;
+  if (!p || tab !== 'promo' || creating || showConn || showHome) return;
   try { const slug = p.slug; const m = await api(`marketing/${slug}`); if (slug === current) { mk = m; render(); } } catch { /* shown by the main poll */ }
 }
 const mkAct = async (path, body, ok) => { const done = await act(path, body, ok); await refreshMk(); return done; };
@@ -509,7 +576,7 @@ function mkTop(p) {
   return h('div', { style: 'display:grid;gap:10px' },
     !mk.accounts.length ? h('div', { class: 'card soft' }, t('mkIntro')) : null,
     h('div', { class: 'row' }, phonePill(),
-      mk.busy ? [h('span', { class: 'dot on' }), h('span', {}, h('b', {}, who), ` ${t(mk.busy.kind === 'publish' ? 'mkBusyPublish' : 'mkBusyDraft')}`), mk.busy.tool ? h('span', { class: 'badge' }, mk.busy.tool.replace('mcp__orchestrator__', '')) : null, h('span', { class: 'grow' }), h('button', { class: 'danger small', onclick: () => mkAct(`mk-stop/${p.slug}`) }, `■ ${t('stop')}`)]
+      mk.busy ? [h('span', { class: 'dot on' }), h('span', {}, h('b', {}, who), ` ${t(mk.busy.kind === 'publish' ? 'mkBusyPublish' : mk.busy.kind === 'script' ? 'mkBusyScript' : 'mkBusyDraft')}`), mk.busy.tool ? h('span', { class: 'badge' }, mk.busy.tool.replace('mcp__orchestrator__', '')) : null, h('span', { class: 'grow' }), h('button', { class: 'danger small', onclick: () => mkAct(`mk-stop/${p.slug}`) }, `■ ${t('stop')}`)]
         : [h('span', { class: 'grow' }), askingPosts ? [h('div', { style: 'flex:3;min-width:240px' }, ask), h('button', { class: 'primary', onclick: async () => { if (await mkAct(`mk-draft/${p.slug}`, { request: ask.value })) { askingPosts = false; delete painted.mkTop; render(); } } }, t('askPosts')), h('button', { onclick: () => { askingPosts = false; delete painted.mkTop; render(); } }, t('cancel'))]
           : h('button', { class: 'primary', disabled: !mk.accounts.length, onclick: () => { askingPosts = true; delete painted.mkTop; render(); } }, `✦ ${t('askPosts')}`)]),
     mk.busy && mk.busy.text ? h('div', { class: 'card soft' }, h('pre', {}, mk.busy.text)) : null,
@@ -582,6 +649,63 @@ function postForm(p) {
       h('button', { onclick: () => { newPost = false; delete painted.mkPosts; render(); } }, t('cancel'))));
 }
 
+const fileUrl = (f) => `file:///${f.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:')}`;
+const GOAL = { awareness: 'gAwareness', launch: 'gLaunch', tutorial: 'gTutorial', proof: 'gProof', offer: 'gOffer', 'behind-the-scenes': 'gBehind' };
+const FORMAT = { vertical: 'fVertical', square: 'fSquare', wide: 'fWide' };
+
+function videoForm(p, v = {}) {
+  const st = mk.studio;
+  const f = { title: h('input', { value: v.title || '' }), subject: h('textarea', { value: v.subject || '' }), context: h('textarea', { value: v.context || '' }),
+    goal: h('select', {}, ...st.goals.map((g) => h('option', { value: g, selected: g === (v.goal || 'awareness') }, t(GOAL[g])))),
+    format: h('select', {}, ...st.formats.map((x) => h('option', { value: x.id, selected: x.id === (v.format || 'vertical') }, t(FORMAT[x.id])))),
+    style: h('input', { value: v.style || '', placeholder: t('vStyleHint') }), seconds: h('input', { type: 'number', min: 5, max: 120, value: v.seconds || 20 }),
+    model: h('select', {}, ...st.models.map((m) => h('option', { value: m, selected: m === (v.model || st.models[0]) }, m))), cta: h('input', { value: v.cta || mk.profile.cta || '', placeholder: t('ctaHint') }), audience: h('input', { value: v.audience || mk.profile.audience || '' }) };
+  const close = () => { newVideo = false; editVideo = null; delete painted.mkStudio; render(); };
+  return h('div', { class: 'video', style: 'border-color:var(--accent)' }, field(t('vTitle'), f.title), field(t('vSubject'), f.subject), field(t('vContext'), f.context),
+    h('div', { class: 'grid2' }, field(t('vGoal'), f.goal), field(t('vFormat'), f.format), field(t('vSeconds'), f.seconds), field(t('vModel'), f.model), field(t('audience'), f.audience), field(t('cta'), f.cta)),
+    field(t('vStyle'), f.style),
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => { if (await mkAct(`vid-save/${p.slug}`, { id: v.id, ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])) })) close(); } }, t('saveBrief')), h('button', { onclick: close }, t('cancel'))));
+}
+
+function sceneRow(p, v, sc, n) {
+  const f = { visual: h('textarea', { value: sc.visual || '' }), narration: h('input', { value: sc.narration || '' }), text: h('input', { value: sc.text || '' }), seconds: h('input', { type: 'number', min: mk.studio.limits.min, max: mk.studio.limits.max, value: sc.seconds || 5, style: 'width:90px' }) };
+  const k = `${v.id}:${n}`;
+  const acc = h('select', { style: 'width:auto' }, ...mk.accounts.map((a) => h('option', { value: a.id }, `${a.network} @${a.handle}`)));
+  const save = async () => { if (await mkAct(`vid-scene/${p.slug}`, { video: v.id, n, ...Object.fromEntries(Object.entries(f).map(([key, el]) => [key, el.value])) })) { delete costs[k]; addScene = null; delete painted.mkStudio; render(); } };
+  const isNew = n === 'new';
+  return h('div', { class: 'scene' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, isNew ? t('addScene') : `${t('sceneN')} ${n}`), isNew ? null : h('button', { class: 'ghost small', onclick: () => mkAct(`vid-scene-remove/${p.slug}`, { video: v.id, n }) }, t('remove'))),
+    field(t('sVisual'), f.visual), h('div', { class: 'grid2' }, field(t('sNarration'), f.narration), field(t('sText'), f.text)),
+    h('div', { class: 'row' }, h('label', { style: 'display:flex;align-items:center;gap:6px' }, t('sSeconds'), f.seconds), h('button', { class: 'small', onclick: save }, t('saveScene')), isNew ? h('button', { class: 'small ghost', onclick: () => { addScene = null; delete painted.mkStudio; render(); } }, t('cancel')) : null, h('span', { class: 'grow' }),
+      isNew || sc.clip ? null : sc.generating ? [h('span', { class: 'dot on' }), t('generating')]
+        : !state.higgsfield.logged ? h('span', { class: 'hint' }, t('needHf'))
+          : costs[k] === undefined ? h('button', { class: 'small', onclick: async () => { try { costs[k] = (await api(`vid-cost/${p.slug}`, { video: v.id, n })).data.credits; delete painted.mkStudio; render(); } catch (e) { toast(e.message); } } }, t('seeCost'))
+            : h('button', { class: 'small primary', onclick: () => mkAct(`vid-generate/${p.slug}`, { video: v.id, n }) }, `${t('genFor')} ${costs[k] === null ? '?' : costs[k]} ${t('credits')}`)),
+    sc.error ? h('div', { style: 'color:var(--bad)' }, sc.error) : null,
+    sc.clip ? [APP ? h('video', { src: fileUrl(sc.clip), controls: true, preload: 'metadata' }) : h('div', { class: 'mono soft' }, sc.clip_name),
+      mk.accounts.length ? h('div', { class: 'row' }, acc, h('button', { class: 'small primary', onclick: async () => { if (await mkAct(`vid-post/${p.slug}`, { video: v.id, n, account: acc.value })) toast(t('qWaiting')); } }, t('toPost'))) : null] : null);
+}
+
+function videoCard(p, v) {
+  if (editVideo === v.id) return videoForm(p, v);
+  const note = h('input', { placeholder: t('scriptNote') });
+  return h('div', { class: 'video' },
+    h('div', { class: 'row', style: 'gap:6px' }, h('b', { style: 'font-size:15px' }, v.title), h('span', { class: 'badge' }, t(GOAL[v.goal])), h('span', { class: 'badge' }, t(FORMAT[v.format])), h('span', { class: 'badge' }, `${v.total}s / ${v.seconds}s`), h('span', { class: 'badge' }, v.model), h('span', { class: 'grow' }),
+      h('button', { class: 'small', onclick: () => { editVideo = v.id; delete painted.mkStudio; render(); } }, t('editBrief')), h('button', { class: 'ghost small', onclick: () => mkAct(`vid-remove/${p.slug}`, { video: v.id }) }, t('del'))),
+    h('div', {}, v.subject), v.context ? h('div', { class: 'soft' }, v.context) : null,
+    h('div', { class: 'row', style: 'flex-wrap:nowrap' }, note, h('button', { class: 'primary', disabled: !!mk.busy, onclick: () => mkAct(`vid-script/${p.slug}`, { video: v.id, note: note.value }) }, `✦ ${t(v.scenes.length ? 'reScript' : 'askScript')}`)),
+    v.hook ? h('div', {}, h('b', {}, `${t('hook')}: `), v.hook) : null, v.caption ? h('div', { class: 'soft' }, h('b', {}, `${t('vCaption')}: `), v.caption) : null,
+    !v.scenes.length && addScene !== v.id ? h('div', { class: 'soft' }, t('noScript')) : null,
+    v.scenes.map((sc, i) => sceneRow(p, v, sc, i + 1)),
+    addScene === v.id ? sceneRow(p, v, {}, 'new') : h('div', {}, h('button', { class: 'small', disabled: v.scenes.length >= mk.studio.limits.scenes, onclick: () => { addScene = v.id; delete painted.mkStudio; render(); } }, t('addScene'))));
+}
+
+function mkStudio(p) {
+  const st = mk.studio;
+  return h('div', { class: 'card', style: 'display:grid;gap:12px' }, h('div', { class: 'row' }, h('b', { class: 'grow', style: 'font-size:15px' }, `🎬 ${t('studio')} (${st.videos.length})`), newVideo ? null : h('button', { class: 'small primary', onclick: () => { newVideo = true; delete painted.mkStudio; render(); } }, t('newVideo'))),
+    !st.videos.length && !newVideo ? h('div', { class: 'soft' }, t('studioWhy')) : null,
+    newVideo ? videoForm(p) : null, st.videos.map((v) => videoCard(p, v)));
+}
+
 function mkPosts(p) {
   const groups = [['publishing', 'qPublishing'], ['waiting', 'qWaiting'], ['approved', 'qApproved'], ['change', 'qChange'], ['failed', 'qFailed'], ['posted', 'qPosted'], ['rejected', 'qRejected']];
   return h('div', { style: 'display:grid;gap:14px' },
@@ -606,13 +730,15 @@ function render() {
   const p = P();
   if (p && !current) current = p.slug;
   if (p && !state.projects.some((x) => x.slug === current)) current = p.slug;
-  paint('sideBox', [state.projects.map((x) => [x.slug, x.name, x.progress, x.orchestrating, x.elsewhere, x.inbox.length, x.marketing.waiting]), current, creating, showConn, state.usage, state.phone], sidebar, 'side');
+  paint('sideBox', [state.projects.map((x) => [x.slug, x.name, x.progress, x.orchestrating, x.elsewhere, x.inbox.length, x.marketing.waiting]), current, creating, showConn, showHome, state.pending.length, state.pilot.on, state.usage, state.phone], sidebar, 'side');
   $('sideBox').style.cssText = 'display:flex;flex-direction:column;gap:6px;flex:1';
   paint('barBox', [state.projects.map((x) => x.running), state.approvals.length], bar, 'bar');
   $('barBox').style.cssText = 'display:flex;gap:10px;align-items:center';
-  $('chat').style.visibility = p && !creating && !showConn ? 'visible' : 'hidden';
+  const onHome = showHome && !!p && !creating && !showConn;
+  $('chat').style.visibility = p && !creating && !showConn && !onHome ? 'visible' : 'hidden';
   if (showConn) { paint('conn', [state.phone, state.higgsfield, state.usage, state.agents, shot && shot.length, state.projects.length], connections); return; }
   if (creating || !p) { paint('home', [state.roots, state.projects.length, state.newBase], home); return; }
+  if (onHome) { paint('start', [state.pilot, state.pending, state.projects.map((x) => [x.name, x.running])], startView); return; }
   paint('head', [p.slug, p.name, p.goal, p.state, p.progress, p.tokens, p.orchestrating, p.elsewhere, p.exists, p.git, p.ended, tab, p.inbox.length, p.tasks.length, p.marketing], () => head(p));
   paint('approvals', state.approvals, () => approvalsBox(state.approvals));
   if (tab === 'board') {
@@ -623,11 +749,12 @@ function render() {
       paint('mkLoad', 0, () => null);
       paint('mkTop', [p.slug, mk.busy, mk.last, mk.accounts.length, state.phone, askingPosts], () => mkTop(p));
       paint('mkPosts', [p.slug, mk.posts, mk.accounts, newPost, costs, state.higgsfield.logged, phoneReady(), !!mk.busy], () => mkPosts(p));
+      paint('mkStudio', [p.slug, mk.studio.videos, mk.accounts, newVideo, editVideo, addScene, costs, state.higgsfield.logged, !!mk.busy], () => mkStudio(p));
       paint('mkAccounts', [p.slug, mk.accounts], () => mkAccounts(p));
       paint('mkProfile', [p.slug, mk.profile, mk.accounts.length], () => mkProfile(p));
     }
   } else if (tab === 'activity') paint('activity', [p.slug, p.events.length && p.events[0].at], () => activityBox(p));
-  else paint('settings', [p.slug, p.goal, p.verify, p.setup, p.config], () => settingsBox(p));
+  else paint('settings', [p.slug, p.goal, p.verify, p.setup, p.config, p.auto], () => settingsBox(p));
   paint('drawer', [p.slug, openTask, openTask && p.tasks.find((k) => k.id === openTask)], () => drawer(p));
 }
 
@@ -672,6 +799,7 @@ $('chatInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.pr
 $('chatInput').oninput = (e) => { e.target.style.height = ''; e.target.style.height = `${Math.min(160, e.target.scrollHeight)}px`; };
 $('chatReset').onclick = async () => { try { await api(`chat-reset/${P().slug}`, {}); await refreshChat(); } catch (e) { toast(e.message); } };
 document.documentElement.lang = PT ? 'pt-BR' : 'en';
+if (APP && APP.onGoto) APP.onGoto((w) => goto(w.slug, w.tab));
 refresh().then(refreshChat);
 setInterval(refresh, 2000);
 setInterval(refreshChat, 1200);

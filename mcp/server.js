@@ -101,6 +101,15 @@ server.registerTool('revise_post', {
   description: 'Promotion agent: rewrites a post the person sent back for a change. It goes back to waiting for the person.',
   inputSchema: { project, post: z.string().describe('Post id (p3)'), caption: postFields.caption.optional(), hashtags: postFields.hashtags, idea: postFields.idea, media: postFields.media, video_prompt: postFields.video_prompt, type: postFields.type.optional() },
 }, wrap(marketing.revise));
+const sceneShape = z.object({ visual: z.string().min(10).max(700).describe('One self-contained shot: subject, place, action, camera, light'), narration: z.string().max(500).optional(), text: z.string().max(160).optional().describe('Short words on screen'), seconds: z.number().int().min(3).max(15) });
+server.registerTool('video_brief', {
+  description: 'Promotion agent: the brief of one video of the studio (subject, context, goal, audience, style, format, target length) and its current script, if any.',
+  inputSchema: { project, video: z.string().describe('Video id (v2)') },
+}, wrap(marketing.videoBrief));
+server.registerTool('write_video_script', {
+  description: 'Promotion agent: saves the script of a video: a hook, the scenes in order, and the caption. The person reviews it; generating clips is the person\'s decision.',
+  inputSchema: { project, video: z.string(), hook: z.string().max(300), caption: z.string().max(2200).optional(), scenes: z.array(sceneShape).min(1).max(12) },
+}, wrap(marketing.videoWrite));
 server.registerTool('report_post', {
   description: 'Publishing only: records how publishing the post ended. ok true only when the published post was seen on the screen.',
   inputSchema: { ok: z.boolean(), link: z.string().max(300).optional(), note: z.string().max(600).optional().describe('What blocked the post, or anything the person should know') },

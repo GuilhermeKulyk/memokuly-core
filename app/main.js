@@ -4,13 +4,14 @@
 // script exposes. Started by `memokuly-core app` or by the desktop shortcut.
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell } = require('electron');
 const store = require('../src/store');
 const { createPanel } = require('../src/ui');
 
 // Everything the app keeps (window state, cache) stays in the data folder, next to the board.
 app.setPath('userData', path.join(store.ensure(), 'app-data'));
 app.setName('Memokuly');
+app.setAppUserModelId('Memokuly');
 
 let win = null;
 let panel = null;
@@ -42,6 +43,24 @@ async function open() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.once('ready-to-show', () => win.show());
   await win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
+
+  // What starts to need the person becomes a desktop notification; clicking it opens the place.
+  const seen = new Set();
+  let first = true;
+  const words = { question: 'has a question', escalation: 'needs a decision', review: 'has a review for you', blocked: 'is blocked', posts: 'has posts to approve', publish: 'has posts ready to publish', approval: 'An agent wants to run a command', goal: 'needs a goal' };
+  setInterval(() => {
+    let list;
+    try { list = panel.call('state').pending; } catch { return; }
+    for (const item of list) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      if (first || item.kind === 'goal' || !Notification.isSupported() || (win && win.isFocused())) continue;
+      const n = new Notification({ title: item.kind === 'approval' ? 'Memokuly' : `Memokuly · ${item.project}`, body: [item.kind === 'approval' ? words.approval : `${item.project} ${words[item.kind] || 'needs you'}`, item.text].filter(Boolean).join(': ').slice(0, 220) });
+      n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.send('memokuly:goto', { slug: item.slug, tab: item.tab }); } });
+      n.show();
+    }
+    first = false;
+  }, 8000).unref();
 
   // For checking the app without a person: save a picture of the window and quit.
   if (process.env.MEMOKULY_APP_SHOT) {

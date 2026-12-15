@@ -1,0 +1,117 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { tempHome, fakeEngine, report } = require('./helpers');
+const root = tempHome();
+const store = require('../src/store');
+const pilot = require('../src/pilot');
+const studio = require('../src/studio');
+const marketing = require('../src/marketing');
+const higgsfield = require('../src/higgsfield');
+
+const base = { exists: true, goal: 'Build it', state: 'active', running: false, blocked: false, openTasks: 2, tasks: 2, endedAt: null, endedStatus: null, marketing: { accounts: 0, waiting: 0, approved: 0, frequency: 0, week: 0, busy: false } };
+const now = Date.parse('2026-12-15T12:00:00Z');
+const types = (plan) => plan.actions.map((a) => `${a.type}:${a.slug}`);
+
+test('the pilot starts work, keeps the rhythm of posts and holds at the plan limit', () => {
+  const projects = [
+    { ...base, slug: 'todo' },
+    { ...base, slug: 'fresh', tasks: 0, openTasks: 0 },
+    { ...base, slug: 'running', running: true },
+    { ...base, slug: 'no-goal', goal: '' },
+    { ...base, slug: 'needs-person', blocked: true },
+    { ...base, slug: 'just-failed', endedStatus: 'error', endedAt: new Date(now - 60000).toISOString() },
+    { ...base, slug: 'just-ended', endedStatus: 'waiting', endedAt: new Date(now - 60000).toISOString() },
+    { ...base, slug: 'rested', endedStatus: 'waiting', endedAt: new Date(now - pilot.RESTART_MS - 1000).toISOString() },
+    { ...base, slug: 'switched-off', auto: false },
+    { ...base, slug: 'gone', exists: false },
+  ];
+  assert.deepStrictEqual(types(pilot.decide({ projects, usage: null }, {}, now)), ['start:todo', 'start:fresh', 'start:rested']);
+
+  // The plan is almost used up: nothing starts, and the reason is said.
+  const full = pilot.decide({ projects, usage: { session: { percent: 20 }, week: { percent: 96 }, subscription: true } }, {}, now);
+  assert.deepStrictEqual([full.actions, full.held], [[], 'the plan week is at 96%']);
+  assert.match(pilot.decide({ projects, usage: { session: { percent: 1 }, week: { percent: 1 }, subscription: false } }, {}, now).held, /would be billed/);
+
+  // Promotion: launch posts once when finished; the weekly plan at most once a day.
+  const done = { ...base, slug: 'done', state: 'done', openTasks: 0, marketing: { accounts: 2, waiting: 0, approved: 0, frequency: 3, week: 0, busy: false } };
+  let memory = {};
+  let plan = pilot.decide({ projects: [done], usage: null }, memory, now);
+  assert.deepStrictEqual([types(plan), plan.actions[0].launch], [['draft:done'], true]);
+  memory = pilot.remember(memory, plan.actions[0], now);
+  assert.deepStrictEqual(types(pilot.decide({ projects: [done], usage: null }, memory, now + 1000)), [], 'not twice, and not again the same day');
+  plan = pilot.decide({ projects: [done], usage: null }, memory, now + pilot.DRAFT_MS + 1000);
+  assert.deepStrictEqual([types(plan), /Draft 3 post/.test(plan.actions[0].request)], [['draft:done'], true]);
+  const enough = { ...done, marketing: { ...done.marketing, week: 3 } };
+  assert.deepStrictEqual(types(pilot.decide({ projects: [enough], usage: null }, memory, now + pilot.DRAFT_MS + 1000)), []);
+  assert.deepStrictEqual(types(pilot.decide({ projects: [{ ...done, marketing: { ...done.marketing, accounts: 0 } }], usage: null }, {}, now)), [], 'no accounts, nothing to promote');
+  assert.strictEqual(pilot.forget(memory, [{ ...done, state: 'active' }]).done.launched, false, 'reopened work gets a new launch');
+});
+
+test('with the pilot on, the panel starts a project by itself and never publishes or pays', async (t) => {
+  const dir = path.join(root, 'auto');
+  fs.mkdirSync(dir);
+  const p = store.addProject({ name: 'Auto', path: dir, goal: 'Paint the wall' });
+  store.addTask(p.slug, { title: 'Paint', created_by: 'user' });
+  const seen = [];
+  const engine = fakeEngine(({ mission }) => { seen.push(mission.kind); return report('done', 'painted'); });
+  const panel = await require('../src/ui').createPanel({ engine, config: { tickMs: 20, review: 'none' } });
+  t.after(() => panel.close());
+  assert.deepStrictEqual(panel.tick(), [], 'off by default: nothing is started on its own');
+  assert.strictEqual(panel.call('state').pilot.on, false);
+  panel.call('pilot-project/auto', { on: false });
+  pilot.configure({ on: true });
+  assert.deepStrictEqual(panel.tick(), [], 'switched off for this project');
+  panel.call('pilot-project/auto', { on: true });
+  assert.deepStrictEqual(panel.tick().map((a) => a.type), ['start']);
+  assert.deepStrictEqual(panel.tick(), [], 'already running');
+  for (let i = 0; i < 300 && store.requireProject('auto').tasks[0].status !== 'done'; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(store.requireProject('auto').tasks[0].status, 'done');
+  const s = panel.call('state');
+  assert.deepStrictEqual([s.pilot.on, s.pilot.log.some((l) => l.action === 'start' && l.slug === 'auto')], [true, true]);
+  panel.call('stop/auto', {});
+});
+
+test('a video goes from brief to script to scenes, and only the person generates', async () => {
+  const dir = path.join(root, 'films');
+  fs.mkdirSync(dir);
+  store.addProject({ name: 'Films', path: dir });
+  marketing.saveAccount('films', { network: 'tiktok', handle: 'films' });
+  assert.throws(() => studio.saveVideo('films', { title: 'Launch', subject: 'short' }), /what the video is about/);
+  const v = studio.saveVideo('films', { title: 'Launch', subject: 'Our soap shop opens this week', context: 'Handmade, small batches', goal: 'launch', format: 'vertical', style: 'warm morning light, macro', seconds: 15, cta: 'Order today' });
+  assert.deepStrictEqual([v.id, v.format, v.model, v.scenes], ['v1', 'vertical', higgsfield.DEFAULT_MODEL, []]);
+
+  const nina = { agent: 'marketing', key: 'marketing:films' };
+  assert.throws(() => marketing.tools.videoWrite({ agent: 'dev', key: 'marketing:films' }, { video: 'v1', hook: 'x', scenes: [] }), /role "marketing"/);
+  const brief = marketing.tools.videoBrief(nina, { video: 'v1' });
+  assert.deepStrictEqual([brief.goal, brief.target_seconds, brief.current_script], ['launch', 15, null]);
+  assert.throws(() => marketing.tools.videoWrite(nina, { video: 'v1', hook: 'Hi', scenes: [{ visual: 'too short', seconds: 30 }] }), /Each scene needs what is seen|lasts from 3 to 15/);
+  assert.match(marketing.tools.videoWrite(nina, { video: 'v1', hook: 'Your skin called.', caption: 'We are open', scenes: [
+    { visual: 'A bar of lavender soap on a wooden table, steam rising', narration: 'Made by hand.', text: 'Handmade', seconds: 5 },
+    { visual: 'Hands wrapping the soap in brown paper, close up', narration: 'Wrapped for you.', seconds: 6 },
+  ] }), /2 scene\(s\), 11 seconds/);
+  const spec = studio.specOf(studio.load('films').videos[0], studio.load('films').videos[0].scenes[0]);
+  assert.deepStrictEqual([spec.aspect, spec.duration, spec.prompt], ['9:16', 5, 'A bar of lavender soap on a wooden table, steam rising Style: warm morning light, macro On-screen text: "Handmade"']);
+
+  // Paying is the person's: without sign-in nothing runs; with a stand-in tool the clip is saved.
+  await assert.rejects(studio.sceneCost('films', 'v1', 1), /Sign in to Higgsfield/);
+  assert.throws(() => studio.toPost('films', 'v1', 1, 'a1'), /Generate this scene first/);
+  fs.mkdirSync(path.join(root, 'home', 'higgsfield'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'home', 'higgsfield', 'credentials.json'), '{}');
+  const calls = [];
+  const run = async (args) => { calls.push(args.slice(0, 2).join(' ')); return args[1] === 'cost' ? { code: 0, stdout: '{"credits":25}' } : args[1] === 'create' ? { code: 0, stdout: '{"job_id":"11111111-2222-3333-4444-555555555555"}' } : { code: 0, stdout: '{"status":"completed","result_url":"https://cdn.example/v.mp4"}' }; };
+  assert.strictEqual(await studio.sceneCost('films', 'v1', 1, { run }), 25);
+  const clip = await studio.generateScene('films', 'v1', 1, { run, fetchFile: async (url, dest) => fs.writeFileSync(dest, 'mp4') });
+  assert.ok(clip.startsWith(path.join(dir, '.memokuly', 'media')) && fs.existsSync(clip), 'the clip stays inside the project workspace');
+  assert.deepStrictEqual(calls, ['generate cost', 'generate create', 'generate wait']);
+
+  // Editing the picture drops its clip; leaving it alone keeps it.
+  studio.saveScene('films', 'v1', 2, { visual: 'Hands tying a ribbon around the wrapped soap', seconds: 6 });
+  assert.strictEqual(studio.state('films').videos[0].scenes[0].clip_name, path.basename(clip));
+  const post = studio.toPost('films', 'v1', 1, 'a1');
+  assert.deepStrictEqual([post.status, post.type, post.caption, post.media], ['waiting', 'reel', 'We are open', clip]);
+  studio.saveScene('films', 'v1', 1, { visual: 'A bar of rose soap on a marble table instead', seconds: 5 });
+  assert.strictEqual(studio.load('films').videos[0].scenes[0].clip, null);
+});

@@ -47,6 +47,19 @@ function marketingTurn(opts, emit) {
       marketing.tools.report(ctx, { ok: true, link: 'https://example.com/post/demo' });
       return { answer: 'Published. I saw the post on the profile.', files: [], commands: 0, live: 9000 };
     }
+    const script = /script of video (v\d+)/.exec(opts.prompt);
+    if (script) {
+      emit({ type: 'tool', name: 'video_brief' });
+      const b = marketing.tools.videoBrief(ctx, { video: script[1] });
+      await wait(900);
+      emit({ type: 'tool', name: 'write_video_script' });
+      marketing.tools.videoWrite(ctx, { video: script[1], hook: 'Two days. Zero meetings. One shop.', caption: `${b.title}: open now.`, scenes: [
+        { visual: 'A laptop on a clean desk at dawn, the screen showing a price list filling in line by line', narration: 'It started as one sentence.', text: 'Day 1', seconds: 5 },
+        { visual: 'Close shot of a shopping cart icon counting up as products drop into it', narration: 'Then the cart.', text: 'Day 2', seconds: 5 },
+        { visual: 'A phone held in one hand showing a checkout page with a green confirmation', narration: 'And it was paid.', text: 'Open now', seconds: 6 },
+      ] });
+      return { answer: 'Script saved: 3 scenes, 16 seconds. Adjust any scene before generating.', files: [], commands: 0, live: 8000 };
+    }
     const brief = marketing.tools.brief(ctx, {});
     const acc = brief.accounts[0].id;
     emit({ type: 'tool', name: 'draft_post' });

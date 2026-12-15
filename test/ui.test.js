@@ -114,7 +114,8 @@ test('the panel registers accounts, queues posts and refuses to publish what is 
   t.after(() => panel.close());
   const s0 = panel.call('state');
   assert.deepStrictEqual([s0.usage.off, s0.phone.devices, s0.higgsfield.logged], [true, [], false]);
-  assert.deepStrictEqual(s0.projects.find((p) => p.slug === 'promo').marketing, { accounts: 0, waiting: 0, approved: 0 });
+  assert.deepStrictEqual(s0.projects.find((p) => p.slug === 'promo').marketing, { accounts: 0, waiting: 0, approved: 0, frequency: 0, week: 0, busy: false });
+  assert.deepStrictEqual(s0.pending.filter((x) => x.slug === 'promo').map((x) => x.kind), ['goal']);
   assert.throws(() => panel.call('mk-draft/promo', {}), /Register at least one account/);
   panel.call('mk-account/promo', { network: 'tiktok', handle: '@promo' });
   panel.call('mk-profile/promo', { about: 'A demo', pillars: 'tips, news', frequency: 2 });

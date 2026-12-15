@@ -74,6 +74,40 @@ Everything below can be done from this window instead of the command line.
   build anything itself; the board does.
 - **The bar at the bottom** shows every agent working right now, in any project.
 
+### Home and the autopilot
+
+The first screen shows, for every project at once: what **needs you** (questions, reviews,
+posts to approve, posts ready to publish, heavy commands waiting for a yes), who is **working
+now**, and what the **autopilot** did. The same items arrive as desktop notifications while the
+window is in the background.
+
+The **autopilot** is a switch, off by default. On, the app acts without being asked, a few
+times a minute:
+
+- starts the agents in every project that has a goal and work to do;
+- asks the promotion agent for launch posts when a project is finished;
+- keeps the weekly rhythm of posts set in the project's promotion profile (at most one request
+  per project per day);
+- holds everything when the plan's session or week reaches 95%, or when Claude Code is not
+  running on the subscription, and says why.
+
+It never publishes, never spends credits, never answers or approves for you. A project can be
+left out of it in its Settings tab.
+
+### The video studio
+
+In the Promotion tab, a video is planned before anything is spent:
+
+1. **Brief**: title, subject, context, what the video is for, format (vertical, square, wide),
+   look and feel, target length, model, audience, call to action.
+2. **Script**: ask the promotion agent for it (or for a rewrite, with a note). It writes a hook,
+   the caption, and the scenes: what is seen, what is said, the words on screen, the seconds.
+3. **Scenes**: edit, add or remove any scene. Each one shows its cost in credits before you
+   generate it; only your click generates. A scene whose picture changes loses its old clip.
+4. **Post**: a generated clip becomes a post waiting for your approval, with the video's caption.
+
+Clips are generated one scene at a time; joining them into one file is left to a video editor.
+
 ### Promotion: posts published from your phone
 
 Every project has a **Promotion** tab, run by an agent with the role `marketing` (Nina by default).
