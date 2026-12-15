@@ -17,6 +17,7 @@
 const fs = require('fs');
 const { spawn } = require('child_process');
 const store = require('./store');
+const { commandOf } = require('./guard');
 const missions = require('./missions');
 const workspace = require('./workspace');
 const journal = require('./journal');
@@ -219,6 +220,11 @@ function guardPolicy({ unattended = false } = {}) {
       const cwd = m.cwd || p.path;
       return workspace.outside([file], [cwd, workspace.agentDir(p, m.agent)], cwd).length === 0;
     }
+    // A shell command that is none of the known heavy ones (installing packages, running tests,
+    // starting a local server, writing a file) is the ordinary work of a developer: not asked.
+    // The known heavy ones are still asked, and refused when nobody is there to answer.
+    const command = request.input && request.input.command;
+    if (typeof command === 'string' && !commandOf(command)) return true;
     return unattended ? false : undefined;
   };
 }

@@ -203,3 +203,14 @@ test('a standing rule names one command in one project, and deleting never becom
   assert.strictEqual(commandOf('rm -rf build').kind, NO_RULE);
   assert.strictEqual(commandOf('ls'), null);
 });
+
+test('the guard reads what the shell would run, and ordinary developer commands are not refused', () => {
+  const { commandOf } = require('../src/guard');
+  const policy = require('../src/orchestrator').guardPolicy({ unattended: true });
+  const here = "cat > test/a.test.js <<'EOF'\nfs.rm(dir); // rm the folder\nEOF";
+  assert.strictEqual(commandOf(here), null, 'the body of a here-document is data');
+  assert.strictEqual(commandOf('git commit -m "rm old files"'), null, 'so is a quoted message');
+  assert.strictEqual(commandOf("echo 'x' && rm -rf build").command, 'rm');
+  assert.deepStrictEqual(['npm test', here, 'rm -rf build', 'git push origin main'].map((command) => policy({ key: '', input: { command } })), [true, true, false, false]);
+  assert.strictEqual(require('../src/orchestrator').guardPolicy()({ key: '', input: { command: 'rm -rf build' } }), undefined, 'with a person there, a heavy command is asked');
+});

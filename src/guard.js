@@ -28,9 +28,18 @@ const permissionsFor = (fullAccess) => (fullAccess ? {} : { ask: ASK_RULES });
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Only what the shell would run counts: the body of a here-document and the inside of quoted
+// strings are data, and a test file that mentions "rm" is not a deletion.
+function bare(command) {
+  return String(command || '')
+    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$)/g, ' ')
+    .replace(/'[^']*'/g, "''")
+    .replace(/"(?:[^"\\]|\\.)*"/g, '""');
+}
+
 // The known command a request is about ("git push"), or null. A standing rule names one of these.
 function commandOf(command) {
-  const text = String(command || '');
+  const text = bare(command);
   for (const [label, commands] of KINDS) {
     for (const c of [...commands].sort((a, b) => b.length - a.length)) {
       if (new RegExp(`(?:^|[\\s;&|(])${escapeRe(c)}(?=\\s|$)`, 'i').test(text)) return { kind: label, command: c };
@@ -42,7 +51,7 @@ function commandOf(command) {
 const NO_RULE = 'Delete files or history';
 
 function kindOf(command) {
-  const text = String(command || '');
+  const text = bare(command);
   for (const [label, commands] of KINDS) {
     for (const c of commands) {
       if (new RegExp(`(?:^|[\\s;&|(])${escapeRe(c)}(?=\\s|$)`, 'i').test(text)) return label;
@@ -184,4 +193,4 @@ function createGuard({ onAsk = () => {}, onCancel = () => {}, policy = () => und
   };
 }
 
-module.exports = { commandOf, NO_RULE, ANSWER_MS, KINDS, HEAVY, ASK_RULES, DEFAULT_FREE_BRANCHES, permissionsFor, kindOf, isFreePush, isFreePushWords, newPipePath, askPipe, createGuard };
+module.exports = { bare, commandOf, NO_RULE, ANSWER_MS, KINDS, HEAVY, ASK_RULES, DEFAULT_FREE_BRANCHES, permissionsFor, kindOf, isFreePush, isFreePushWords, newPipePath, askPipe, createGuard };
