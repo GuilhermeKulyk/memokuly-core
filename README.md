@@ -74,6 +74,40 @@ Everything below can be done from this window instead of the command line.
   build anything itself; the board does.
 - **The bar at the bottom** shows every agent working right now, in any project.
 
+### Promotion: posts published from your phone
+
+Every project has a **Promotion** tab, run by an agent with the role `marketing` (Nina by default).
+
+1. **Accounts**: register the networks and account names of the project (Instagram, TikTok,
+   YouTube, X, Threads, Facebook, LinkedIn, WhatsApp, Telegram, Reddit, Pinterest, Kwai) and
+   what is posted on each. No password is stored: the phone is already signed in.
+2. **How the project speaks**: what it is, who it is for, tone, kinds of content, usual
+   hashtags, what to avoid, link, call to action, posts per week.
+3. **Ask for posts**: the agent reads the project and the profile and drafts posts, one per
+   account, each with its caption, hashtags and the picture or video it needs.
+4. **You decide**: approve, ask for a change (the agent rewrites it) or refuse. Nothing is
+   published without your approval.
+5. **Publish from the phone**: with an Android phone on the USB cable, "Publish from the phone
+   now" hands the approved post to the agent, which copies the media, opens the network's own
+   new-post screen through Android's share, checks the account, and publishes. It reports the
+   result; a post it could not confirm is marked failed, never published.
+
+The phone answers the agent only while one approved post is being published, through a closed
+list of actions (read the screen, tap, swipe, type, a few keys, open the app, share the post's
+own media). Every action is written to `phone-actions.jsonl` in the data folder. The agent
+is told never to type a password or a code; if an app asks to sign in, it stops.
+
+### Connections
+
+- **Android phone by cable**: needs `adb` on the computer (`winget install Google.PlatformTools`)
+  and USB debugging on the phone; the screen shows the steps and whether the phone is ready.
+  ADBKeyboard on the phone is needed only to type accents and emoji.
+- **Higgsfield** (optional): the app installs the official command-line tool (a pinned release,
+  checked by SHA-256) and you sign in in the browser. The promotion agent can then describe a
+  video for a post; you see the cost in credits and only your click generates it.
+- **Claude plan**: the session and weekly usage of your plan and when each renews, read from
+  Claude Code's own `/usage` (it spends no tokens). It is always visible at the bottom left.
+
 The chat agent is the first agent with the role `chat` (`assistant` by default). To give it a
 name and a method of its own, point it at a skill or prompt file:
 
@@ -165,7 +199,7 @@ todo -> doing -> review -> done -> merged
 
 ## Agents and their folders
 
-Three agents exist from the start: `dev` (roles `dev` and `planner`), `reviewer`, and `assistant` (role `chat`, the one you talk to). Add more to
+Four agents exist from the start: `dev` (roles `dev` and `planner`), `reviewer`, `assistant` (role `chat`: Jairo, the one you talk to) and `marketing` (role `marketing`: Nina, who drafts and publishes posts). Add more to
 work in parallel:
 
 ```sh

@@ -34,9 +34,34 @@ function chatTurn(opts, emit) {
   return { done, stop() {} };
 }
 
+// The promotion agent of the demo: drafts two posts, and "publishes" an approved one through the
+// phone tools (they need a phone on the cable, like the real agent).
+function marketingTurn(opts, emit) {
+  const marketing = require('../../src/marketing');
+  const ctx = { agent: opts.agent.id, key: opts.key };
+  const done = (async () => {
+    emit({ type: 'tool', name: 'marketing_brief' });
+    await wait(900);
+    if (opts.key.startsWith('publish:')) {
+      for (const [tool, call] of [['phone_share', () => marketing.tools.share(ctx, {})], ['phone_screen', () => marketing.tools.screen(ctx)], ['phone_tap', () => marketing.tools.tap(ctx, { x: 950, y: 150 })]]) { emit({ type: 'tool', name: tool }); await call(); await wait(700); }
+      marketing.tools.report(ctx, { ok: true, link: 'https://example.com/post/demo' });
+      return { answer: 'Published. I saw the post on the profile.', files: [], commands: 0, live: 9000 };
+    }
+    const brief = marketing.tools.brief(ctx, {});
+    const acc = brief.accounts[0].id;
+    emit({ type: 'tool', name: 'draft_post' });
+    marketing.tools.draft(ctx, { account: acc, type: 'image', caption: 'The price list is live. Every product, one page, no surprises at checkout.', hashtags: ['shop', 'launch'], idea: 'A clean screenshot of the price list.' });
+    await wait(600);
+    marketing.tools.draft(ctx, { account: acc, type: 'reel', caption: 'From empty cart to paid in 20 seconds.', hashtags: ['shop'], idea: 'Screen recording of a checkout, sped up.' });
+    return { answer: 'I drafted 2 posts. Both need a picture or a video from you before they can go out.', files: [], commands: 0, live: 12000 };
+  })();
+  return { done, stop() {} };
+}
+
 const engine = {
   run(opts, emit) {
     if (opts.key.startsWith('chat:')) return chatTurn(opts, emit);
+    if (/^(marketing|publish):/.test(opts.key)) return marketingTurn(opts, emit);
     const mission = missions.get(opts.key.slice('mission:'.length));
     const ctx = { agent: mission.agent, key: opts.key };
     let stopped = false;

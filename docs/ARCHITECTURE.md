@@ -26,6 +26,10 @@ failures, and asking a person.
 | `src/tools.js`, `mcp/server.js` | The board tools agents call through MCP. |
 | `src/ui.js`, `ui/index.html` | The panel: the state the screen shows and the actions it takes (`createPanel`), one page, and an optional loopback HTTP server (`serve`) for a browser tab. |
 | `src/chat.js` | One conversation per project with the chat agent, which acts on the board through the same MCP tools. |
+| `src/marketing.js` | Promotion per project: profile, accounts, the queue of posts and its rules, the agent's drafting and publishing turns, and the tools it may call. |
+| `src/phone.js` | The Android phone over adb: a closed list of actions, each logged. |
+| `src/higgsfield.js` | Optional video generation through the official command-line tool: pinned install, sign-in, cost, generate. |
+| `src/usage.js` | Plan usage read from Claude Code's `/usage`. |
 | `app/main.js`, `app/preload.js` | The desktop app (Electron): one window that loads `ui/index.html` from disk and calls `createPanel` over IPC. Context isolation and sandbox are on; navigation is blocked. |
 | `bin/memokuly-core.js` | Command line. |
 

@@ -105,3 +105,27 @@ test('project folders list what is on the machine and add it with one call', asy
   panel.call('roots-remove', { path: base });
   assert.deepStrictEqual(panel.call('state').roots, []);
 });
+
+test('the panel registers accounts, queues posts and refuses to publish what is not approved', async (t) => {
+  const dir = path.join(root, 'promo');
+  fs.mkdirSync(dir);
+  store.addProject({ name: 'Promo', path: dir });
+  const panel = await require('../src/ui').createPanel({ engine: { run: () => { throw new Error('not used'); } } });
+  t.after(() => panel.close());
+  const s0 = panel.call('state');
+  assert.deepStrictEqual([s0.usage.off, s0.phone.devices, s0.higgsfield.logged], [true, [], false]);
+  assert.deepStrictEqual(s0.projects.find((p) => p.slug === 'promo').marketing, { accounts: 0, waiting: 0, approved: 0 });
+  assert.throws(() => panel.call('mk-draft/promo', {}), /Register at least one account/);
+  panel.call('mk-account/promo', { network: 'tiktok', handle: '@promo' });
+  panel.call('mk-profile/promo', { about: 'A demo', pillars: 'tips, news', frequency: 2 });
+  panel.call('mk-post/promo', { account: 'a1', type: 'text', caption: 'Hello' });
+  let m = panel.call('marketing/promo');
+  assert.deepStrictEqual([m.agent.name, m.accounts[0].handle, m.profile.pillars, m.posts[0].status], ['Nina', 'promo', ['tips', 'news'], 'waiting']);
+  assert.throws(() => panel.call('mk-publish/promo', { post: 'p1' }), /only an approved post/);
+  panel.call('mk-decide/promo', { post: 'p1', decision: 'approve' });
+  assert.strictEqual(panel.call('state').projects.find((p) => p.slug === 'promo').marketing.approved, 1);
+  await assert.rejects(panel.call('mk-video-cost/promo', { post: 'p1' }), /no video request/);
+  panel.call('mk-remove/promo', { post: 'p1' });
+  m = panel.call('marketing/promo');
+  assert.deepStrictEqual(m.posts, []);
+});

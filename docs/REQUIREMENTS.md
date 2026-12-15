@@ -126,6 +126,12 @@ Status: all implemented. "Test" names the test file in `test/`.
 | R33 | A person can create a project, start and stop it, follow the board, answer the inbox and approve heavy commands without the command line. | `src/ui.js`, `ui/index.html` | ui |
 | R35 | A person can talk with one agent per project that reports progress and turns requests into board actions; it never builds, and its instructions can come from a skill file. | `src/chat.js`, `tools.answerTask` | ui, hardening |
 | R36 | The panel is a desktop app: a native window with no server or address, where the page reaches the core only through two functions. The framework still works without it. | `app/main.js`, `app/preload.js`, `ui.createPanel` | ui; app driven by hand with fake agents |
+| R37 | Nothing is published without the person: posts drafted by an agent wait for approval, change or refusal, and publishing starts only from the person's action. | `src/marketing.js` (`decide`, `begin`) | marketing |
+| R38 | The phone is driven over USB through a closed list of actions, only while one approved post is being published, with a cap on actions and a log of each one. Text never reaches a shell on the phone unescaped. | `src/phone.js`, `marketing.tools` | marketing |
+| R39 | A publish that ends without a confirmed result is recorded as failed, never as published; one interrupted by closing the app is failed at the next start. | `marketing.start`, `marketing.recover` | marketing |
+| R40 | Paid generation (Higgsfield) is described by agents and started only by the person, after seeing the cost. The tool is a pinned release checked by hash. | `src/higgsfield.js`, `marketing.generateVideo` | marketing |
+| R41 | The plan's session and weekly usage and their renewal are always visible, read without spending tokens. | `src/usage.js` | marketing |
+| R42 | No credential of a social account is stored: accounts are a network and a name, as signed in on the phone. | `marketing.saveAccount` | marketing |
 | R34 | The panel is reachable only from the machine it runs on, and only by the page it served. | `src/ui.js` (loopback, Host check, token) | ui |
 
 ### Stay light and observable

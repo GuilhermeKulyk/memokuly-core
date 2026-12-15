@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: file:; media-src file:">
 <title>Memokuly</title>
 <style>
   :root {
@@ -82,6 +82,27 @@
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(540px, 100vw); background: var(--panel); border-left: 1px solid var(--line); padding: 20px; overflow: auto; z-index: 10; display: grid; gap: 12px; align-content: start; box-shadow: -10px 0 40px rgba(0,0,0,.35); }
   .comment { border-top: 1px solid var(--line); padding-top: 6px; }
   .toast { position: fixed; bottom: 74px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 99px; z-index: 20; max-width: 80vw; }
+  section { animation: fade .22s ease both; }
+  @keyframes fade { from { opacity: 0; transform: translateY(5px); } }
+  button { transition: background .15s, border-color .15s, transform .08s, opacity .15s; } button:active:not(:disabled) { transform: scale(.97); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .proj, .task, .card, .post { transition: background .15s, border-color .15s; }
+  .next { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .next b { color: var(--accent); white-space: nowrap; }
+  .usage { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; background: var(--panel); cursor: pointer; }
+  .usage h2 { margin: 0; } .meter { display: grid; gap: 3px; font-size: 12.5px; } .meter .row { gap: 6px; }
+  .bar.warn i { background: var(--warn); } .bar.bad i { background: var(--bad); }
+  .pill { display: inline-flex; gap: 6px; align-items: center; padding: 3px 11px; border-radius: 99px; border: 1px solid var(--line); background: var(--raise); font-size: 12.5px; white-space: nowrap; }
+  .pill.ok { border-color: var(--accent); } .pill.off { color: var(--soft); }
+  .navbtn { text-align: left; border-radius: 9px; background: transparent; border-color: transparent; padding: 7px 10px; display: flex; gap: 8px; align-items: center; }
+  .navbtn:hover, .navbtn.on { background: var(--raise); border-color: var(--line); }
+  .posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+  .post { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; }
+  .post.waiting { border-left: 4px solid var(--warn); } .post.approved { border-left: 4px solid var(--accent); } .post.failed { border-left: 4px solid var(--bad); }
+  .post img, .post video { max-width: 100%; max-height: 220px; border-radius: 8px; background: #000; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; } .chips label { display: inline-flex; gap: 5px; align-items: center; padding: 3px 10px; border: 1px solid var(--line); border-radius: 99px; cursor: pointer; color: var(--text); font-size: 13px; }
+  .chips input { width: auto; }
+  .shot { max-height: 460px; border-radius: 14px; border: 1px solid var(--line); justify-self: start; }
   @media (max-width: 1100px) { body { grid-template-columns: 210px minmax(0, 1fr); } #chat { display: none; } }
 </style>
 </head>
@@ -142,6 +163,49 @@ const STR = {
   chatEmpty: ['Talk about this project: ask for a feature, ask how it is going, or pass an answer on to an agent.', 'Converse sobre este projeto: peça uma funcionalidade, pergunte como está indo, ou repasse uma resposta a um agente.'],
   noChat: ['No chat agent', 'Sem agente de chat'], thinking: ['thinking…', 'pensando…'], pending: ['waiting for your approval', 'aguardando sua aprovação'],
 };
+Object.assign(STR, {
+  tabPromo: ['Promotion', 'Divulgação'], connections: ['Connections', 'Conexões'], plan: ['Claude plan', 'Plano Claude'], session: ['Session', 'Sessão'], week: ['Week', 'Semana'],
+  renews: ['renews', 'renova'], usageLoading: ['Reading your plan usage…', 'Lendo o uso do seu plano…'], usageErr: ['Could not read the plan usage. Click to try again.', 'Não consegui ler o uso do plano. Clique para tentar de novo.'],
+  usageTip: ['Click to read again', 'Clique para ler de novo'], notSub: ['Claude Code is not using your subscription: usage is billed.', 'O Claude Code não está usando sua assinatura: o uso é cobrado.'],
+  phoneOk: ['connected', 'conectado'], phoneNone: ['no phone', 'sem celular'], phoneAuth: ['allow on the phone', 'autorize no celular'], phoneNoAdb: ['adb missing', 'falta o adb'],
+  nextStep: ['Next step', 'Próximo passo'],
+  nsInbox: ['Something waits for your answer right below.', 'Tem coisa esperando sua resposta logo abaixo.'],
+  nsRunning: ['Agents are working. Watch here, or close the app and come back later: the work resumes.', 'Os agentes estão trabalhando. Acompanhe aqui, ou feche o app e volte depois: o trabalho retoma.'],
+  nsStart: ['Click Start: the goal becomes tasks and the agents begin.', 'Clique em Iniciar: a meta vira tarefas e os agentes começam.'],
+  nsTodo: ['There are tasks to do. Click Start for the agents to pick them up.', 'Há tarefas a fazer. Clique em Iniciar para os agentes pegarem.'],
+  nsDone: ['Everything is done. Time to show it: open the Promotion tab.', 'Tudo pronto. Hora de mostrar: abra a aba Divulgação.'],
+  nsPosts: ['post(s) wait for your approval in the Promotion tab.', 'post(s) esperam sua aprovação na aba Divulgação.'],
+  phoneTitle: ['Android phone by cable', 'Celular Android pelo cabo'],
+  phoneWhy: ['Approved posts are published from your own phone, in the apps where your accounts are already signed in. No password is stored here.', 'Os posts aprovados são publicados pelo seu próprio celular, nos apps onde suas contas já estão logadas. Nenhuma senha fica guardada aqui.'],
+  ph1: ['On the phone: Settings > About phone > tap "Build number" 7 times.', 'No celular: Configurações > Sobre o telefone > toque 7 vezes em "Número da versão".'],
+  ph2: ['Settings > Developer options > turn on "USB debugging".', 'Configurações > Opções do desenvolvedor > ligue a "Depuração USB".'],
+  ph3: ['Plug in the USB cable and accept "Allow USB debugging" on the phone.', 'Plugue o cabo USB e aceite "Permitir depuração USB" no celular.'],
+  ph0: ['This computer needs the "adb" program. In a terminal: winget install Google.PlatformTools (then reopen the app).', 'Este computador precisa do programa "adb". Num terminal: winget install Google.PlatformTools (depois reabra o app).'],
+  ph4: ['To type captions with accents and emoji, install the ADBKeyboard app on the phone (optional).', 'Para digitar legendas com acento e emoji, instale o app ADBKeyboard no celular (opcional).'],
+  seeScreen: ['See the phone screen', 'Ver a tela do celular'], useThis: ['Use this one', 'Usar este'], inUse: ['in use', 'em uso'],
+  hfTitle: ['Higgsfield (generate videos)', 'Higgsfield (gerar vídeos)'],
+  hfWhy: ['The promotion agent can describe a video for a post; you see the cost in credits and decide whether to generate it.', 'O agente de divulgação pode descrever um vídeo para um post; você vê o custo em créditos e decide se gera.'],
+  hfInstall: ['Install the Higgsfield tool', 'Instalar a ferramenta do Higgsfield'], hfInstalling: ['Installing…', 'Instalando…'], hfLogin: ['Sign in to Higgsfield', 'Entrar na conta Higgsfield'],
+  hfOpen: ['Open the sign-in page', 'Abrir a página de login'], hfWaiting: ['Waiting for you to sign in in the browser…', 'Esperando você entrar pelo navegador…'], hfOk: ['Connected', 'Conectado'], hfOut: ['Disconnect', 'Desconectar'],
+  hfManual: ['Install the "hf" tool from github.com/higgsfield-ai/cli and reopen the app.', 'Instale a ferramenta "hf" de github.com/higgsfield-ai/cli e reabra o app.'],
+  team: ['Your team of agents', 'Sua equipe de agentes'],
+  mkIntro: ['Each project has an agent that promotes it. Register the accounts, describe how the project speaks, and ask for posts. You approve each one; approved posts are published from your phone.', 'Cada projeto tem um agente que cuida da divulgação. Cadastre as contas, descreva como o projeto fala e peça posts. Você aprova cada um; os aprovados são publicados pelo seu celular.'],
+  accounts: ['Accounts and networks', 'Contas e redes sociais'], noAccounts: ['No account yet. Add the first one below.', 'Nenhuma conta ainda. Adicione a primeira abaixo.'], network: ['Network', 'Rede'], handle: ['Account name (@)', 'Nome da conta (@)'],
+  contentTypes: ['What is posted there', 'O que se posta ali'], accNotes: ['Notes for the agent (optional)', 'Observações para o agente (opcional)'], addAccount: ['Add account', 'Adicionar conta'],
+  profile: ['How this project speaks', 'Como este projeto fala'], about: ['What it is, in a few lines', 'O que é, em poucas linhas'], audience: ['Who it is for', 'Para quem é'], tone: ['Tone of voice', 'Tom de voz'],
+  toneHint: ['e.g. direct and friendly, no jargon', 'ex.: direto e simpático, sem jargão'], language: ['Language of the posts', 'Idioma dos posts'], pillars: ['Kinds of content, separated by commas', 'Tipos de conteúdo, separados por vírgula'],
+  pillarsHint: ['e.g. tips, behind the scenes, results, news', 'ex.: dicas, bastidores, resultados, novidades'], hashtags: ['Usual hashtags', 'Hashtags de sempre'], avoid: ['What to never say or show', 'O que nunca dizer ou mostrar'],
+  link: ['Link to send people to', 'Link para onde mandar as pessoas'], cta: ['Call to action', 'Chamada para ação'], ctaHint: ['e.g. Download free', 'ex.: Baixe grátis'], frequency: ['Posts per week', 'Posts por semana'],
+  askPosts: ['Ask for posts', 'Pedir posts'], askHint: ['About what? (optional: e.g. the new feature, a launch week)', 'Sobre o quê? (opcional: ex. a função nova, semana de lançamento)'],
+  mkBusyDraft: ['is drafting posts…', 'está escrevendo posts…'], mkBusyPublish: ['is publishing on the phone…', 'está publicando pelo celular…'], lastSaid: ['Last message from', 'Última mensagem de'],
+  qWaiting: ['Waiting for you', 'Esperando você'], qApproved: ['Approved, ready to publish', 'Aprovados, prontos para publicar'], qChange: ['Change requested', 'Alteração pedida'], qPosted: ['Published', 'Publicados'], qFailed: ['Failed', 'Falharam'], qRejected: ['Refused', 'Recusados'], qPublishing: ['Publishing now', 'Publicando agora'],
+  askChange: ['Ask for a change', 'Pedir alteração'], changeHint: ['What should change?', 'O que deve mudar?'], refuse: ['Refuse', 'Recusar'], publishNow: ['Publish from the phone now', 'Publicar pelo celular agora'], tryAgain: ['Try again', 'Tentar de novo'],
+  needPhone: ['Connect the phone first (Connections).', 'Conecte o celular primeiro (Conexões).'], needMedia: ['Choose the picture or video first.', 'Escolha a imagem ou o vídeo primeiro.'], chooseMedia: ['Choose picture or video…', 'Escolher imagem ou vídeo…'], mediaPath: ['Full path of the picture or video', 'Caminho completo da imagem ou vídeo'],
+  ideaLabel: ['Idea for the media', 'Ideia para a mídia'], videoAsk: ['Video to generate', 'Vídeo a gerar'], seeCost: ['See the cost', 'Ver o custo'], genFor: ['Generate for', 'Gerar por'], credits: ['credits', 'créditos'], generating: ['Generating the video (takes a few minutes)…', 'Gerando o vídeo (leva alguns minutos)…'],
+  needHf: ['Connect Higgsfield in Connections to generate.', 'Conecte o Higgsfield em Conexões para gerar.'], del: ['Delete', 'Apagar'], yourNote: ['Your note', 'Sua observação'], openLink: ['Open the post', 'Abrir o post'],
+  newPost: ['+ Post by hand', '+ Post à mão'], caption: ['Text of the post', 'Texto do post'], postType: ['Type', 'Tipo'], account: ['Account', 'Conta'], noPosts: ['No posts yet. Ask the agent for some, or write one by hand.', 'Nenhum post ainda. Peça ao agente, ou escreva um à mão.'],
+  suggested: ['suggested for', 'sugerido para'],
+});
 const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
 const $ = (id) => document.getElementById(id);
 
@@ -152,11 +216,12 @@ function h(tag, attrs, ...kids) {
     if (v === false || v === null || v === undefined) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'value') el.value = v; else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid.nodeType ? kid : String(kid));
   return el;
 }
 
-let state = null, current = localStorage.getItem('memokuly.project'), tab = 'board', openTask = null, creating = false, adding = false, chatState = null;
+let state = null, current = localStorage.getItem('memokuly.project'), tab = 'board', openTask = null, creating = false, adding = false, chatState = null, showConn = false, mk = null, askingPosts = false, newPost = false, shot = null;
+const costs = {};
 const painted = {};
 
 function toast(text) {
@@ -198,20 +263,77 @@ function clearCenter() {
   $('center').replaceChildren();
   for (const id of Object.keys(painted)) if (!['sideBox', 'barBox', 'msgBox'].includes(id)) delete painted[id];
 }
-function select(slug) { current = slug; localStorage.setItem('memokuly.project', slug); openTask = null; adding = false; creating = false; chatState = null; clearCenter(); render(); refreshChat(); }
+function select(slug) { showConn = false; mk = null; current = slug; localStorage.setItem('memokuly.project', slug); openTask = null; adding = false; creating = false; chatState = null; clearCenter(); render(); refreshChat(); }
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   document.documentElement.dataset.theme = next;
   localStorage.setItem('memokuly.theme', next);
 }
+function when(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const hrs = Math.round((d.getTime() - Date.now()) / 3600000);
+  return `${d.toLocaleString(PT ? 'pt-BR' : 'en', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}${hrs > 0 && hrs < 72 ? ` (${hrs}h)` : ''}`;
+}
+function meter(label, u) {
+  if (!u) return null;
+  return h('div', { class: 'meter' }, h('div', { class: 'row' }, h('span', { class: 'grow' }, label), h('b', {}, `${u.percent}%`)),
+    h('div', { class: `bar${u.percent >= 90 ? ' bad' : u.percent >= 70 ? ' warn' : ''}` }, h('i', { style: `width:${Math.min(100, u.percent)}%` })),
+    u.resets_at ? h('span', { class: 'hint' }, `${t('renews')} ${when(u.resets_at)}`) : null);
+}
+// The plan quota, always in sight: the session window, the week, and when each renews.
+function usageBox(big) {
+  const u = state.usage;
+  if (u.off) return null;
+  const again = () => act('usage-refresh');
+  if (!u.week && !u.session) return h('div', { class: 'usage soft', onclick: again }, u.error ? t('usageErr') : t('usageLoading'));
+  return h('div', { class: 'usage', title: t('usageTip'), onclick: again }, h('h2', {}, t('plan')), meter(t('session'), u.session), meter(t('week'), u.week),
+    big ? u.models.map((m) => meter(`${t('week')} · ${m.name}`, m)) : null, u.subscription === false ? h('span', { class: 'hint', style: 'color:var(--bad)' }, t('notSub')) : null);
+}
+function phonePill() {
+  const ph = state.phone;
+  const ready = ph.devices.find((d) => d.state === 'device' && (!ph.chosen || d.serial === ph.chosen)) || ph.devices.find((d) => d.state === 'device');
+  if (ready) return h('span', { class: 'pill ok' }, '📱', ready.model || ready.serial, h('span', { class: 'soft' }, t('phoneOk')));
+  return h('span', { class: 'pill off' }, '📱', !ph.adb ? t('phoneNoAdb') : ph.devices.some((d) => d.state === 'unauthorized') ? t('phoneAuth') : t('phoneNone'));
+}
+const phoneReady = () => state.phone.devices.some((d) => d.state === 'device');
 function sidebar() {
   return [h('div', { class: 'logo' }, 'Memokuly', h('span', { class: 'grow' }), h('button', { class: 'small', title: t('theme'), onclick: toggleTheme }, '◐')),
     h('h2', { style: 'padding:0 8px' }, t('projects')),
-    state.projects.map((p) => h('div', { class: `proj${p.slug === current && !creating ? ' sel' : ''}`, onclick: () => select(p.slug) },
-      h('div', { class: 'top' }, h('span', { class: `dot${p.orchestrating || p.elsewhere ? ' on' : ''}` }), h('span', { class: 'name' }, p.name), p.inbox.length ? h('span', { class: 'count' }, p.inbox.length) : null, h('span', { class: 'soft' }, `${p.progress}%`)),
+    state.projects.map((p) => h('div', { class: `proj${p.slug === current && !creating && !showConn ? ' sel' : ''}`, onclick: () => select(p.slug) },
+      h('div', { class: 'top' }, h('span', { class: `dot${p.orchestrating || p.elsewhere ? ' on' : ''}` }), h('span', { class: 'name' }, p.name), p.inbox.length + p.marketing.waiting ? h('span', { class: 'count' }, p.inbox.length + p.marketing.waiting) : null, h('span', { class: 'soft' }, `${p.progress}%`)),
       h('div', { class: 'bar' }, h('i', { style: `width:${p.progress}%` })))),
-    h('span', { class: 'grow' }), h('button', { class: creating ? 'primary' : '', onclick: () => { creating = true; clearCenter(); render(); } }, t('newProject'))];
+    h('button', { class: `navbtn${creating ? ' on' : ''}`, onclick: () => { creating = true; showConn = false; clearCenter(); render(); } }, t('newProject')),
+    h('span', { class: 'grow' }),
+    h('button', { class: `navbtn${showConn ? ' on' : ''}`, onclick: () => { showConn = true; creating = false; clearCenter(); render(); } }, '⚙', t('connections')),
+    h('div', { style: 'padding:0 4px' }, phonePill()),
+    usageBox(false)];
+}
+
+// Connections: the phone, Higgsfield, the plan and the team of agents, each with what to do next.
+function connections() {
+  const ph = state.phone;
+  const hf = state.higgsfield;
+  const back = state.projects.length ? h('button', { onclick: () => { showConn = false; clearCenter(); render(); } }, t('back')) : null;
+  const steps = [!ph.adb ? 'ph0' : null, 'ph1', 'ph2', 'ph3', 'ph4'].filter(Boolean);
+  return h('div', { style: 'display:grid;gap:16px;max-width:860px' },
+    h('div', { class: 'row' }, h('span', { style: 'font-size:26px;font-weight:750' }, t('connections')), h('span', { class: 'grow' }), back),
+    h('div', { class: 'card', style: 'display:grid;gap:10px' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, t('phoneTitle')), phonePill()), h('div', { class: 'soft' }, t('phoneWhy')),
+      ph.error ? h('div', { class: 'alert bad' }, ph.error) : null,
+      ph.devices.map((d) => h('div', { class: 'found' }, h('span', { class: 'grow' }, `${d.model || d.serial} · ${d.serial}`), h('span', { class: 'badge' }, d.state),
+        ph.devices.length > 1 ? (ph.chosen === d.serial ? h('span', { class: 'badge run' }, t('inUse')) : h('button', { class: 'small', onclick: () => act('phone-select', { serial: d.serial }) }, t('useThis'))) : null)),
+      phoneReady() ? h('div', {}, h('button', { onclick: async () => { try { shot = (await api('phone-shot', {})).data.png; delete painted.conn; render(); } catch (e) { toast(e.message); } } }, t('seeScreen'))) : h('ol', { class: 'steps' }, steps.map((k) => h('li', {}, t(k)))),
+      shot && phoneReady() ? h('img', { class: 'shot', src: `data:image/png;base64,${shot}` }) : null),
+    h('div', { class: 'card', style: 'display:grid;gap:10px' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, t('hfTitle')), hf.logged ? h('span', { class: 'pill ok' }, t('hfOk')) : null), h('div', { class: 'soft' }, t('hfWhy')),
+      hf.error && !hf.logged ? h('div', { class: 'alert bad' }, hf.error) : null,
+      h('div', { class: 'row' },
+        !hf.installed ? (hf.canInstall ? h('button', { class: 'primary', disabled: hf.installing, onclick: () => act('hf-install') }, hf.installing ? t('hfInstalling') : t('hfInstall')) : h('span', { class: 'soft' }, t('hfManual')))
+          : hf.logged ? h('button', { onclick: () => act('hf-logout') }, t('hfOut'))
+            : hf.loggingIn ? [h('span', { class: 'soft' }, t('hfWaiting')), hf.loginUrl ? h('button', { class: 'primary', onclick: () => window.open(hf.loginUrl) }, t('hfOpen')) : null]
+              : h('button', { class: 'primary', onclick: () => act('hf-login') }, t('hfLogin')))),
+    usageBox(true),
+    h('div', { class: 'card' }, h('h2', {}, t('team')), state.agents.map((a) => h('div', { class: 'found' }, h('b', {}, a.name), h('span', { class: 'grow soft' }, a.roles.join(', ')), h('span', { class: 'badge' }, `${a.engine} · ${a.model}`)))));
 }
 
 // A folder comes from the system's folder window in the app, or from a typed path in a browser tab.
@@ -254,6 +376,14 @@ function goalBox(p) {
     h('div', {}, h('button', { class: 'primary', onclick: () => { if (input.value.trim()) act(`set/${p.slug}`, { values: { goal: input.value.trim() } }); else input.focus(); } }, t('saveGoal'))));
 }
 
+function nextStep(p) {
+  if (!p.exists || !p.goal) return null;
+  if (p.inbox.length) return t('nsInbox');
+  if (p.orchestrating || p.elsewhere) return t('nsRunning');
+  if (p.marketing.waiting) return `${p.marketing.waiting} ${t('nsPosts')}`;
+  if (p.state === 'done') return t('nsDone');
+  return p.tasks.length ? t('nsTodo') : t('nsStart');
+}
 function head(p) {
   const badge = p.orchestrating ? h('span', { class: 'badge run' }, t('running')) : p.elsewhere ? h('span', { class: 'badge run' }, t('elsewhere')) : p.state === 'done' ? h('span', { class: 'badge run' }, t('done')) : h('span', { class: 'badge' }, t('idle'));
   return h('div', { style: 'display:grid;gap:10px' },
@@ -266,7 +396,9 @@ function head(p) {
     !p.exists ? h('div', { class: 'alert bad' }, t('missing')) : !p.git ? h('div', { class: 'soft' }, t('noGit')) : null,
     p.state === 'done' && p.branch ? h('div', {}, `${t('result')} `, h('span', { class: 'mono' }, p.branch)) : null,
     p.ended && !p.orchestrating ? h('div', { class: 'soft' }, `${t('lastRun')} ${p.ended.status}${p.ended.error ? ` (${p.ended.error})` : ''}`) : null,
-    h('div', { class: 'tabs' }, [['board', 'tabBoard'], ['activity', 'tabActivity'], ['settings', 'tabSettings']].map(([id, label]) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; clearCenter(); render(); } }, t(label)))));
+    nextStep(p) ? h('div', { class: 'next' }, h('b', {}, t('nextStep')), h('span', {}, nextStep(p))) : null,
+    h('div', { class: 'tabs' }, [['board', 'tabBoard'], ['promo', 'tabPromo'], ['activity', 'tabActivity'], ['settings', 'tabSettings']].map(([id, label]) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; clearCenter(); render(); if (id === 'promo') refreshMk(); } },
+      t(label), id === 'promo' && p.marketing.waiting ? h('span', { class: 'count', style: 'margin-left:6px' }, p.marketing.waiting) : null))));
 }
 
 function approvalsBox(list) {
@@ -345,6 +477,109 @@ function drawer(p) {
     h('div', { class: 'row', style: 'flex-wrap:nowrap' }, input, h('button', { onclick: () => act(`comment/${p.slug}`, { task: x.id, text: input.value }) }, t('comment'))));
 }
 
+// ---------- promotion ----------
+async function refreshMk() {
+  const p = state && P();
+  if (!p || tab !== 'promo' || creating || showConn) return;
+  try { const slug = p.slug; const m = await api(`marketing/${slug}`); if (slug === current) { mk = m; render(); } } catch { /* shown by the main poll */ }
+}
+const mkAct = async (path, body, ok) => { const done = await act(path, body, ok); await refreshMk(); return done; };
+async function pickMedia(typed) {
+  if (APP) return APP.pickMedia();
+  const f = typed ? typed.value.trim() : '';
+  return f || null;
+}
+
+function mkTop(p) {
+  const who = mk.agent ? mk.agent.name : '';
+  const ask = h('input', { placeholder: t('askHint') });
+  return h('div', { style: 'display:grid;gap:10px' },
+    !mk.accounts.length ? h('div', { class: 'card soft' }, t('mkIntro')) : null,
+    h('div', { class: 'row' }, phonePill(),
+      mk.busy ? [h('span', { class: 'dot on' }), h('span', {}, h('b', {}, who), ` ${t(mk.busy.kind === 'publish' ? 'mkBusyPublish' : 'mkBusyDraft')}`), mk.busy.tool ? h('span', { class: 'badge' }, mk.busy.tool.replace('mcp__orchestrator__', '')) : null, h('span', { class: 'grow' }), h('button', { class: 'danger small', onclick: () => mkAct(`mk-stop/${p.slug}`) }, `■ ${t('stop')}`)]
+        : [h('span', { class: 'grow' }), askingPosts ? [h('div', { style: 'flex:3;min-width:240px' }, ask), h('button', { class: 'primary', onclick: async () => { if (await mkAct(`mk-draft/${p.slug}`, { request: ask.value })) { askingPosts = false; delete painted.mkTop; render(); } } }, t('askPosts')), h('button', { onclick: () => { askingPosts = false; delete painted.mkTop; render(); } }, t('cancel'))]
+          : h('button', { class: 'primary', disabled: !mk.accounts.length, onclick: () => { askingPosts = true; delete painted.mkTop; render(); } }, `✦ ${t('askPosts')}`)]),
+    mk.busy && mk.busy.text ? h('div', { class: 'card soft' }, h('pre', {}, mk.busy.text)) : null,
+    !mk.busy && mk.last && (mk.last.text || mk.last.error) ? h('div', { class: mk.last.error ? 'alert bad' : 'card' }, h('div', { class: 'hint' }, `${t('lastSaid')} ${who} · ${new Date(mk.last.at).toLocaleString()}`), h('pre', {}, mk.last.error || mk.last.text)) : null);
+}
+
+function mkAccounts(p) {
+  const f = { network: h('select', {}, ...mk.networks.map((n) => h('option', { value: n.id }, n.name))), handle: h('input', { placeholder: '@' }), notes: h('input', {}) };
+  const types = mk.types.map((x) => [x, h('input', { type: 'checkbox', checked: ['image', 'video'].includes(x) })]);
+  const name = (id) => (mk.networks.find((n) => n.id === id) || { name: id }).name;
+  return h('details', { class: 'card', open: !mk.accounts.length }, h('summary', {}, h('b', { style: 'color:var(--text)' }, `${t('accounts')} (${mk.accounts.length})`)),
+    h('div', { style: 'display:grid;gap:10px;margin-top:10px' },
+      !mk.accounts.length ? h('div', { class: 'soft' }, t('noAccounts')) : null,
+      mk.accounts.map((a) => h('div', { class: 'found' }, h('span', { class: 'badge run' }, name(a.network)), h('b', {}, `@${a.handle}`), h('span', { class: 'grow soft' }, [a.types.join(', '), a.notes].filter(Boolean).join(' · ')),
+        h('button', { class: 'small ghost', onclick: () => mkAct(`mk-account-remove/${p.slug}`, { id: a.id }) }, t('remove')))),
+      h('div', { class: 'grid2' }, field(t('network'), f.network), field(t('handle'), f.handle), field(t('accNotes'), f.notes)),
+      field(t('contentTypes'), h('div', { class: 'chips' }, types.map(([x, box]) => h('label', {}, box, x)))),
+      h('div', {}, h('button', { class: 'primary', onclick: () => mkAct(`mk-account/${p.slug}`, { network: f.network.value, handle: f.handle.value, notes: f.notes.value, types: types.filter(([, box]) => box.checked).map(([x]) => x) }) }, t('addAccount')))));
+}
+
+function mkProfile(p) {
+  const v = mk.profile;
+  const f = { about: h('textarea', { value: v.about || '' }), audience: h('textarea', { value: v.audience || '' }), tone: h('input', { value: v.tone || '', placeholder: t('toneHint') }), language: h('input', { value: v.language || (PT ? 'português' : 'English') }),
+    pillars: h('input', { value: (v.pillars || []).join(', '), placeholder: t('pillarsHint') }), hashtags: h('input', { value: (v.hashtags || []).join(' ') }), avoid: h('input', { value: v.avoid || '' }),
+    link: h('input', { value: v.link || '' }), cta: h('input', { value: v.cta || '', placeholder: t('ctaHint') }), frequency: h('input', { type: 'number', min: 0, max: 21, value: v.frequency || 3 }) };
+  return h('details', { class: 'card', open: !!mk.accounts.length && !v.about }, h('summary', {}, h('b', { style: 'color:var(--text)' }, t('profile'))),
+    h('div', { style: 'display:grid;gap:10px;margin-top:10px' }, h('div', { class: 'grid2' }, field(t('about'), f.about), field(t('audience'), f.audience)),
+      h('div', { class: 'grid2' }, field(t('tone'), f.tone), field(t('pillars'), f.pillars), field(t('language'), f.language), field(t('frequency'), f.frequency), field(t('link'), f.link), field(t('cta'), f.cta), field(t('hashtags'), f.hashtags), field(t('avoid'), f.avoid)),
+      h('div', {}, h('button', { class: 'primary', onclick: () => mkAct(`mk-profile/${p.slug}`, { ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])), hashtags: f.hashtags.value.split(/[\s,]+/).filter(Boolean) }, t('saved')) }, t('save')))));
+}
+
+function postCard(p, x) {
+  const acc = mk.accounts.find((a) => a.id === x.account);
+  const net = (mk.networks.find((n) => n.id === x.network) || { name: x.network }).name;
+  const note = h('input', { placeholder: t('changeHint') });
+  const typed = APP ? null : h('input', { placeholder: t('mediaPath') });
+  const decide = (decision) => mkAct(`mk-decide/${p.slug}`, { post: x.id, decision, note: note.value });
+  const choose = h('button', { class: 'small', onclick: async () => { const f = await pickMedia(typed); if (f) mkAct(`mk-edit/${p.slug}`, { post: x.id, media: f }); } }, t('chooseMedia'));
+  const isVideo = x.media && /\.(mp4|mov|webm|m4v)$/i.test(x.media);
+  const src = x.media && APP ? `file:///${x.media.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:')}` : null;
+  const needsMedia = x.type !== 'text' && !x.media;
+  const open = ['waiting', 'approved', 'change', 'failed'].includes(x.status);
+  return h('div', { class: `post ${x.status}` },
+    h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'badge run' }, net), h('b', {}, acc ? `@${acc.handle}` : '?'), h('span', { class: 'badge' }, x.type), h('span', { class: 'grow' }), h('span', { class: 'soft' }, x.id)),
+    src ? (isVideo ? h('video', { src, controls: true, preload: 'metadata' }) : h('img', { src })) : x.media ? h('div', { class: 'mono soft' }, x.media_name) : null,
+    x.caption ? h('pre', {}, x.caption) : null, x.hashtags.length ? h('div', { style: 'color:var(--blue)' }, x.hashtags.join(' ')) : null,
+    x.idea ? h('div', { class: 'soft' }, h('b', {}, `${t('ideaLabel')}: `), x.idea) : null,
+    x.scheduled_at ? h('div', { class: 'hint' }, `${t('suggested')} ${new Date(x.scheduled_at).toLocaleString()}`) : null,
+    x.video && !x.media ? h('div', { class: 'card', style: 'padding:9px 11px;display:grid;gap:6px' }, h('div', {}, h('b', {}, `${t('videoAsk')} · ${x.video.model} · ${x.video.duration}s · ${x.video.aspect}`)), h('div', { class: 'soft' }, x.video.prompt),
+      x.video_error ? h('div', { style: 'color:var(--bad)' }, x.video_error) : null,
+      x.generating ? h('div', { class: 'row' }, h('span', { class: 'dot on' }), t('generating'))
+        : !state.higgsfield.logged ? h('span', { class: 'hint' }, t('needHf'))
+          : costs[x.id] === undefined ? h('div', {}, h('button', { class: 'small', onclick: async () => { try { costs[x.id] = (await api(`mk-video-cost/${p.slug}`, { post: x.id })).data.credits; delete painted.mkPosts; render(); } catch (e) { toast(e.message); } } }, t('seeCost')))
+            : h('div', {}, h('button', { class: 'small primary', onclick: () => mkAct(`mk-video/${p.slug}`, { post: x.id }) }, `${t('genFor')} ${costs[x.id] === null ? '?' : costs[x.id]} ${t('credits')}`))) : null,
+    x.note && ['change', 'rejected'].includes(x.status) ? h('div', { class: 'soft' }, h('b', {}, `${t('yourNote')}: `), x.note) : null,
+    x.result ? h('div', { class: x.status === 'failed' ? '' : 'soft', style: x.status === 'failed' ? 'color:var(--bad)' : '' }, x.result.note || '', x.result.link ? h('div', {}, h('a', { href: x.result.link, target: '_blank', style: 'color:var(--blue)' }, t('openLink'))) : null) : null,
+    open && x.type !== 'text' ? h('div', { class: 'row', style: 'flex-wrap:nowrap' }, typed, choose) : null,
+    x.status === 'waiting' ? [h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => decide('approve') }, `✓ ${t('approve')}`), h('button', { class: 'ghost small', onclick: () => decide('reject') }, t('refuse'))),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, note, h('button', { class: 'small', onclick: () => decide('change') }, t('askChange')))] : null,
+    x.status === 'approved' || (x.status === 'failed' && x.decided_at) ? h('div', { style: 'display:grid;gap:6px' },
+      h('button', { class: 'primary', disabled: !phoneReady() || needsMedia || !!mk.busy, onclick: () => mkAct(`mk-publish/${p.slug}`, { post: x.id }) }, `📱 ${t(x.status === 'failed' ? 'tryAgain' : 'publishNow')}`),
+      !phoneReady() ? h('span', { class: 'hint' }, t('needPhone')) : needsMedia ? h('span', { class: 'hint' }, t('needMedia')) : null) : null,
+    x.status !== 'publishing' && x.status !== 'posted' ? h('div', {}, h('button', { class: 'ghost small', onclick: () => mkAct(`mk-remove/${p.slug}`, { post: x.id }) }, t('del'))) : null);
+}
+
+function postForm(p) {
+  const f = { account: h('select', {}, ...mk.accounts.map((a) => h('option', { value: a.id }, `${a.network} @${a.handle}`))), type: h('select', {}, ...mk.types.map((x) => h('option', { value: x }, x))), caption: h('textarea', {}), hashtags: h('input', {}) };
+  return h('div', { class: 'card', style: 'display:grid;gap:8px;max-width:640px' }, h('div', { class: 'grid2' }, field(t('account'), f.account), field(t('postType'), f.type)), field(t('caption'), f.caption), field(t('hashtags'), f.hashtags),
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => { if (await mkAct(`mk-post/${p.slug}`, { account: f.account.value, type: f.type.value, caption: f.caption.value, hashtags: f.hashtags.value.split(/[\s,]+/).filter(Boolean) })) { newPost = false; delete painted.mkPosts; render(); } } }, t('add')),
+      h('button', { onclick: () => { newPost = false; delete painted.mkPosts; render(); } }, t('cancel'))));
+}
+
+function mkPosts(p) {
+  const groups = [['publishing', 'qPublishing'], ['waiting', 'qWaiting'], ['approved', 'qApproved'], ['change', 'qChange'], ['failed', 'qFailed'], ['posted', 'qPosted'], ['rejected', 'qRejected']];
+  return h('div', { style: 'display:grid;gap:14px' },
+    h('div', { class: 'row' }, mk.accounts.length ? h('button', { class: 'small', onclick: () => { newPost = !newPost; delete painted.mkPosts; render(); } }, t('newPost')) : null, !mk.posts.length && mk.accounts.length ? h('span', { class: 'soft' }, t('noPosts')) : null),
+    newPost ? postForm(p) : null,
+    groups.map(([status, label]) => {
+      const list = mk.posts.filter((x) => x.status === status);
+      return list.length ? h('div', {}, h('h2', {}, `${t(label)} (${list.length})`), h('div', { class: 'posts' }, list.map((x) => postCard(p, x)))) : null;
+    }));
+}
+
 // The strip at the bottom: every agent working right now, in any project.
 function bar() {
   const all = state.projects.flatMap((p) => p.running.map((m) => ({ ...m, project: p.name, slug: p.slug })));
@@ -358,17 +593,26 @@ function render() {
   const p = P();
   if (p && !current) current = p.slug;
   if (p && !state.projects.some((x) => x.slug === current)) current = p.slug;
-  paint('sideBox', [state.projects.map((x) => [x.slug, x.name, x.progress, x.orchestrating, x.elsewhere, x.inbox.length]), current, creating], sidebar, 'side');
+  paint('sideBox', [state.projects.map((x) => [x.slug, x.name, x.progress, x.orchestrating, x.elsewhere, x.inbox.length, x.marketing.waiting]), current, creating, showConn, state.usage, state.phone], sidebar, 'side');
   $('sideBox').style.cssText = 'display:flex;flex-direction:column;gap:6px;flex:1';
   paint('barBox', [state.projects.map((x) => x.running), state.approvals.length], bar, 'bar');
   $('barBox').style.cssText = 'display:flex;gap:10px;align-items:center';
-  $('chat').style.visibility = p && !creating ? 'visible' : 'hidden';
+  $('chat').style.visibility = p && !creating && !showConn ? 'visible' : 'hidden';
+  if (showConn) { paint('conn', [state.phone, state.higgsfield, state.usage, state.agents, shot && shot.length, state.projects.length], connections); return; }
   if (creating || !p) { paint('home', [state.roots, state.projects.length], home); return; }
-  paint('head', [p.slug, p.name, p.goal, p.state, p.progress, p.tokens, p.orchestrating, p.elsewhere, p.exists, p.git, p.ended, tab], () => head(p));
+  paint('head', [p.slug, p.name, p.goal, p.state, p.progress, p.tokens, p.orchestrating, p.elsewhere, p.exists, p.git, p.ended, tab, p.inbox.length, p.tasks.length, p.marketing], () => head(p));
   paint('approvals', state.approvals, () => approvalsBox(state.approvals));
   if (tab === 'board') {
     paint('inbox', [p.slug, p.inbox], () => inboxBox(p));
     paint('board', [p.slug, p.tasks.map((x) => [x.id, x.title, x.status, x.owner, x.needs && x.needs.kind, x.merged, x.after]), p.running.map((m) => m.task), adding], () => boardBox(p));
+  } else if (tab === 'promo') {
+    if (!mk) { paint('mkLoad', 1, () => h('div', { class: 'soft' }, '…')); refreshMk(); } else {
+      paint('mkLoad', 0, () => null);
+      paint('mkTop', [p.slug, mk.busy, mk.last, mk.accounts.length, state.phone, askingPosts], () => mkTop(p));
+      paint('mkPosts', [p.slug, mk.posts, mk.accounts, newPost, costs, state.higgsfield.logged, phoneReady(), !!mk.busy], () => mkPosts(p));
+      paint('mkAccounts', [p.slug, mk.accounts], () => mkAccounts(p));
+      paint('mkProfile', [p.slug, mk.profile, mk.accounts.length], () => mkProfile(p));
+    }
   } else if (tab === 'activity') paint('activity', [p.slug, p.events.length && p.events[0].at], () => activityBox(p));
   else paint('settings', [p.slug, p.goal, p.verify, p.setup, p.config], () => settingsBox(p));
   paint('drawer', [p.slug, openTask, openTask && p.tasks.find((k) => k.id === openTask)], () => drawer(p));
@@ -418,6 +662,8 @@ document.documentElement.lang = PT ? 'pt-BR' : 'en';
 refresh().then(refreshChat);
 setInterval(refresh, 2000);
 setInterval(refreshChat, 1200);
+setInterval(refreshMk, 2000);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openTask) { openTask = null; render(); } });
 </script>
 </body>
 </html>
