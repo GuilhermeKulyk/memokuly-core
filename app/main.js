@@ -46,11 +46,33 @@ async function open() {
 
   // What starts to need the person becomes a desktop notification; clicking it opens the place.
   const seen = new Set();
+  const reminded = new Map();
   let first = true;
+  let briefDay = new Date().toDateString();
+  const show = (title, body, to) => {
+    const n = new Notification({ title, body: body.slice(0, 220) });
+    n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.send('memokuly:goto', to); } });
+    n.show();
+  };
   const words = { question: 'has a question', escalation: 'needs a decision', review: 'has a review for you', blocked: 'is blocked', posts: 'has posts to approve', publish: 'has posts ready to publish', approval: 'An agent wants to run a command', goal: 'needs a goal' };
   setInterval(() => {
     let list;
-    try { list = panel.call('state').pending; } catch { return; }
+    let state;
+    try { state = panel.call('state'); list = state.pending; } catch { return; }
+    const quiet = !Notification.isSupported() || (win && win.isFocused());
+    // Once a day, from 8 in the morning: the brief.
+    const today = new Date();
+    if (today.toDateString() !== briefDay && today.getHours() >= 8) {
+      briefDay = today.toDateString();
+      const b = state.brief.totals;
+      if (!quiet && (b.waiting || b.finished || b.posted)) show('Memokuly · today', `${b.waiting} waiting for you · ${b.finished} piece(s) of work finished · ${b.posted} post(s) published since yesterday`, { home: true });
+    }
+    // What has waited for hours is said again, once a day per item.
+    for (const item of list) {
+      if (!item.late || quiet || Date.now() - (reminded.get(item.id) || 0) < 24 * 60 * 60 * 1000) continue;
+      reminded.set(item.id, Date.now());
+      if (!first) show(`Memokuly · ${item.project || 'still waiting'}`, [`Still waiting for you: ${item.project} ${words[item.kind] || 'needs you'}`, item.text].filter(Boolean).join(': '), { slug: item.slug, tab: item.tab });
+    }
     for (const item of list) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);

@@ -115,3 +115,35 @@ test('a video goes from brief to script to scenes, and only the person generates
   studio.saveScene('films', 'v1', 1, { visual: 'A bar of rose soap on a marble table instead', seconds: 5 });
   assert.strictEqual(studio.load('films').videos[0].scenes[0].clip, null);
 });
+
+test('the brief counts the last day and marks what has waited too long', () => {
+  const brief = require('../src/brief');
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  const at = (h) => new Date(now - h * 3600000).toISOString();
+  const projects = [
+    { slug: 'a', name: 'A', state: 'active', progress: 50, events: [{ at: at(1), type: 'mission.ended', status: 'done' }, { at: at(2), type: 'mission.ended', status: 'error' }, { at: at(3), type: 'verify.failed' }, { at: at(30), type: 'mission.ended', status: 'done' }] },
+    { slug: 'b', name: 'B', state: 'active', progress: 0, events: [] },
+  ];
+  const first = brief.stamp([{ id: 'a:T1:question', slug: 'a', kind: 'question' }, { id: 'b:goal', slug: 'b', kind: 'goal' }], {}, now - 4 * 3600000);
+  assert.deepStrictEqual(first.list.map((x) => x.late), [false, false], 'new items are not late');
+  const later = brief.stamp([{ id: 'a:T1:question', slug: 'a', kind: 'question' }, { id: 'a:posts:1', slug: 'a', kind: 'posts' }], first.known, now);
+  assert.deepStrictEqual(later.list.map((x) => x.late), [true, false], 'four hours without an answer is late; a new item is not');
+  assert.deepStrictEqual(Object.keys(later.known), ['a:T1:question', 'a:posts:1'], 'what is gone is forgotten');
+  const b = brief.build({ projects, pending: later.list, posts: { a: [{ status: 'posted', created_at: at(5), result: { at: at(1) } }, { status: 'waiting', created_at: at(40) }] } }, now);
+  assert.deepStrictEqual(b.projects.map((r) => r.slug), ['a'], 'a quiet project is left out');
+  assert.deepStrictEqual(b.totals, { finished: 1, stopped: 1, checks: 1, drafted: 1, posted: 1, waiting: 2, late: 1 });
+});
+
+test('with the pilot off, the panel offers what it would do as suggestions', async (t) => {
+  const dir = path.join(root, 'hint');
+  fs.mkdirSync(dir);
+  const p = store.addProject({ name: 'Hint', path: dir, goal: 'Sweep the floor' });
+  pilot.configure({ on: false });
+  const panel = await require('../src/ui').createPanel({ engine: fakeEngine(() => report('done', 'ok')), config: { tickMs: 20, review: 'none' } });
+  t.after(() => panel.close());
+  const s = panel.call('state');
+  assert.ok(s.pilot.next.some((a) => a.type === 'start' && a.slug === p.slug), 'a project with a goal and no tasks is suggested');
+  assert.deepStrictEqual(panel.tick(), [], 'and nothing is started');
+  assert.ok(s.pending.every((x) => typeof x.since === 'string' && x.late === false));
+  assert.strictEqual(typeof s.brief.totals.waiting, 'number');
+});

@@ -91,6 +91,14 @@ times a minute:
 - holds everything when the plan's session or week reaches 95%, or when Claude Code is not
   running on the subscription, and says why.
 
+With the autopilot off, the same decisions appear on the first screen as **suggested next
+steps**, each taken with one click.
+
+The first screen also carries the **brief** of the last 24 hours (work finished, runs that
+stopped, failed checks, posts written and published, what waits for you), counted from the
+projects' journals at no token cost, and once a day it arrives as a notification. Anything
+that waits for you for more than three hours is marked and you are reminded of it once a day.
+
 It never publishes, never spends credits, never answers or approves for you. A project can be
 left out of it in its Settings tab.
 

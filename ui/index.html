@@ -234,6 +234,16 @@ Object.assign(STR, {
   hook: ['Hook', 'Gancho'], vCaption: ['Caption', 'Legenda'], sceneN: ['Scene', 'Cena'], sVisual: ['What is seen', 'O que se vê'], sNarration: ['What is said', 'O que se fala'], sText: ['Words on screen', 'Texto na tela'], sSeconds: ['Seconds', 'Segundos'],
   saveScene: ['Save scene', 'Salvar cena'], addScene: ['+ Scene', '+ Cena'], noScript: ['No script yet. Ask for one, or add the scenes yourself.', 'Sem roteiro ainda. Peça um, ou adicione as cenas você mesmo.'], toPost: ['Make it a post', 'Virar post'], mkBusyScript: ['is writing the script…', 'está escrevendo o roteiro…'],
 });
+Object.assign(STR, {
+  briefTitle: ['The last 24 hours', 'As últimas 24 horas'], briefQuiet: ['Nothing happened and nothing waits for you.', 'Nada aconteceu e nada espera você.'],
+  bFinished: ['piece(s) of work finished', 'trabalho(s) concluído(s)'], bStopped: ['stopped before finishing', 'parou(aram) antes de terminar'], bChecks: ['check(s) failed', 'verificação(ões) falhou(aram)'],
+  bDrafted: ['post(s) written', 'post(s) escrito(s)'], bPosted: ['post(s) published', 'post(s) publicado(s)'], bWaiting: ['waiting for you', 'esperando você'], bLate: ['for more than 3 hours', 'há mais de 3 horas'],
+  waitingFor: ['waiting', 'esperando há'], late: ['late', 'atrasado'],
+  suggest: ['Suggested next steps', 'Próximos passos sugeridos'], suggestWhy: ['What the autopilot would do right now. Take one with a click, or switch it on and it does them by itself.', 'O que o piloto faria agora. Faça um com um clique, ou ligue o piloto e ele faz sozinho.'],
+  sStart: ['Start the agents', 'Iniciar os agentes'], sDraft: ['Ask for posts', 'Pedir posts'], doIt: ['Do it', 'Fazer'],
+  allTasks: ['Tasks in progress', 'Tarefas em andamento'], noTasks: ['No task in progress.', 'Nenhuma tarefa em andamento.'],
+});
+const span = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
 const $ = (id) => document.getElementById(id);
 
@@ -357,8 +367,21 @@ function needText(x) {
 }
 // The first screen: the autopilot switch, what waits for the person in every project, who is
 // working now and what the autopilot did on its own.
+function briefCard() {
+  const b = state.brief;
+  const tot = b.totals;
+  const part = (n, k) => (n ? `${n} ${t(k)}` : null);
+  const line = (r) => [part(r.finished, 'bFinished'), part(r.stopped, 'bStopped'), part(r.checks, 'bChecks'), part(r.drafted, 'bDrafted'), part(r.posted, 'bPosted'), part(r.waiting, 'bWaiting')].filter(Boolean).join(' · ');
+  return h('div', { class: 'card' }, h('h2', {}, t('briefTitle')),
+    !b.projects.length ? h('div', { class: 'soft' }, t('briefQuiet')) : null,
+    b.projects.length ? h('div', { class: 'row', style: 'gap:6px;margin-bottom:6px' }, [[tot.finished, 'bFinished', 'run'], [tot.posted, 'bPosted', 'run'], [tot.drafted, 'bDrafted', ''], [tot.stopped, 'bStopped', 'warn'], [tot.checks, 'bChecks', 'warn'], [tot.waiting, 'bWaiting', 'warn']].filter((x) => x[0]).map((x) => h('span', { class: `badge ${x[2]}` }, `${x[0]} ${t(x[1])}`)),
+      tot.late ? h('span', { class: 'badge warn' }, `${tot.late} ${t('bLate')}`) : null) : null,
+    b.projects.map((r) => h('div', { class: 'need', onclick: () => goto(r.slug, 'board') }, h('b', {}, r.name), h('span', { class: 'grow soft' }, line(r)), h('span', { class: 'soft' }, `${r.progress}%`))));
+}
 function startView() {
   const pl = state.pilot;
+  const next = pl.on ? [] : pl.next;
+  const doing = state.projects.flatMap((p) => p.tasks.filter((x) => ['doing', 'review'].includes(x.status)).map((x) => ({ ...x, project: p.name, slug: p.slug })));
   const running = state.projects.flatMap((p) => p.running.map((m) => ({ ...m, project: p.name, slug: p.slug })));
   const did = { start: 'aStart', draft: 'aDraft', hold: 'aHold', error: 'aError', on: 'aOn', off: 'aOff' };
   const name = (slug) => (state.projects.find((p) => p.slug === slug) || { name: slug || '' }).name;
@@ -369,9 +392,16 @@ function startView() {
         h('button', { class: `switch${pl.on ? ' on' : ''}`, title: t('pilotTitle'), onclick: () => act('pilot', { on: !pl.on }) })),
       h('div', { class: 'soft' }, t('pilotWhy')),
       pl.on && pl.held ? h('div', { class: 'alert warn' }, `${t('pilotHeld')} ${pl.held}`) : null),
+    briefCard(),
     h('div', { class: 'card' }, h('h2', {}, `${t('needYou')} (${state.pending.length})`),
       !state.pending.length ? h('div', { class: 'soft' }, t('nothingNeeds')) : null,
-      state.pending.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, x.tab) }, h('span', { class: 'badge warn' }, x.project || 'Memokuly'), h('span', { class: 'grow' }, needText(x)), h('button', { class: 'small' }, t('openIt'))))),
+      state.pending.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, x.tab) }, h('span', { class: 'badge warn' }, x.project || 'Memokuly'), h('span', { class: 'grow' }, needText(x)), x.late ? h('span', { class: 'badge warn' }, `${t('waitingFor')} ${span(Date.now() - Date.parse(x.since))}`) : null, h('button', { class: 'small' }, t('openIt'))))),
+    next.length ? h('div', { class: 'card' }, h('h2', {}, t('suggest')), h('div', { class: 'soft', style: 'margin-bottom:6px' }, t('suggestWhy')),
+      next.map((a) => h('div', { class: 'need', style: 'cursor:default' }, h('span', { class: 'badge' }, name(a.slug)), h('span', { class: 'grow' }, h('b', {}, t(a.type === 'start' ? 'sStart' : 'sDraft')), h('span', { class: 'soft' }, ` · ${a.reason}`)),
+        h('button', { class: 'small primary', onclick: () => act(a.type === 'start' ? `start/${a.slug}` : `mk-draft/${a.slug}`, a.type === 'start' ? {} : { request: a.request }) }, t('doIt'))))) : null,
+    h('div', { class: 'card' }, h('h2', {}, `${t('allTasks')} (${doing.length})`),
+      !doing.length ? h('div', { class: 'soft' }, t('noTasks')) : null,
+      doing.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, 'board') }, h('span', { class: 'badge' }, x.project), h('b', {}, x.id), h('span', { class: 'grow' }, x.title), h('span', { class: `badge${x.status === 'review' ? ' warn' : ' run'}` }, x.status), h('span', { class: 'soft' }, x.owner || '')))),
     h('div', { class: 'card' }, h('h2', {}, t('workingNow')),
       !running.length ? h('div', { class: 'soft' }, t('nobody')) : null,
       running.map((m) => h('div', { class: 'need', onclick: () => goto(m.slug, 'board') }, h('span', { class: 'dot on' }), h('b', {}, m.agent), h('span', { class: 'grow' }, `${m.project}${m.task ? ` · ${m.task}` : ''} · ${m.kind}`), h('span', { class: 'soft' }, m.text || '')))),
@@ -738,7 +768,7 @@ function render() {
   $('chat').style.visibility = p && !creating && !showConn && !onHome ? 'visible' : 'hidden';
   if (showConn) { paint('conn', [state.phone, state.higgsfield, state.usage, state.agents, shot && shot.length, state.projects.length], connections); return; }
   if (creating || !p) { paint('home', [state.roots, state.projects.length, state.newBase], home); return; }
-  if (onHome) { paint('start', [state.pilot, state.pending, state.projects.map((x) => [x.name, x.running])], startView); return; }
+  if (onHome) { paint('start', [state.pilot, state.pending.map((x) => [x.id, x.late]), state.brief.projects, state.projects.map((x) => [x.name, x.running, x.tasks.map((y) => y.status)])], startView); return; }
   paint('head', [p.slug, p.name, p.goal, p.state, p.progress, p.tokens, p.orchestrating, p.elsewhere, p.exists, p.git, p.ended, tab, p.inbox.length, p.tasks.length, p.marketing], () => head(p));
   paint('approvals', state.approvals, () => approvalsBox(state.approvals));
   if (tab === 'board') {
@@ -799,7 +829,7 @@ $('chatInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.pr
 $('chatInput').oninput = (e) => { e.target.style.height = ''; e.target.style.height = `${Math.min(160, e.target.scrollHeight)}px`; };
 $('chatReset').onclick = async () => { try { await api(`chat-reset/${P().slug}`, {}); await refreshChat(); } catch (e) { toast(e.message); } };
 document.documentElement.lang = PT ? 'pt-BR' : 'en';
-if (APP && APP.onGoto) APP.onGoto((w) => goto(w.slug, w.tab));
+if (APP && APP.onGoto) APP.onGoto((w) => { if (w.home || !w.slug) { showHome = true; creating = false; showConn = false; clearCenter(); render(); } else goto(w.slug, w.tab); });
 refresh().then(refreshChat);
 setInterval(refresh, 2000);
 setInterval(refreshChat, 1200);

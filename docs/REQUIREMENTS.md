@@ -137,6 +137,7 @@ Status: all implemented. "Test" names the test file in `test/`.
 | R45 | The autopilot does not loop: a run that ended is not restarted for 30 minutes, one that failed is not restarted at all, and each action is remembered and logged. | `pilot.remember`, `pilot.log` | pilot |
 | R46 | Everything that waits for the person, across projects, is one list on the first screen and a desktop notification. | `ui.pending`, `app/main.js` | ui |
 | R47 | A video is a brief, then a script of scenes, then clips: the agent writes, the person edits, and each generation is priced and started by the person. | `src/studio.js` | pilot |
+| R48 | The person is told, not only shown: a daily brief of every project, a reminder for what has waited more than three hours, and the next steps the autopilot would take, offered as one-click suggestions when it is off. | `src/brief.js`, `app/main.js` | pilot |
 | R34 | The panel is reachable only from the machine it runs on, and only by the page it served. | `src/ui.js` (loopback, Host check, token) | ui |
 
 ### Stay light and observable

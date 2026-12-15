@@ -28,6 +28,7 @@ failures, and asking a person.
 | `src/chat.js` | One conversation per project with the chat agent, which acts on the board through the same MCP tools. |
 | `src/marketing.js` | Promotion per project: profile, accounts, the queue of posts and its rules, the agent's drafting and publishing turns, and the tools it may call. |
 | `src/pilot.js` | The autopilot: a pure `decide(snapshot, memory, now)` that returns what to start, the plan brake, its memory and its log. The panel applies the actions. |
+| `src/brief.js` | The brief of the last day, counted from journals and post queues, and how long each waiting item has waited. Pure. |
 | `src/studio.js` | Videos per project: brief, script, scenes, cost and generation per scene, clip to post. |
 | `src/phone.js` | The Android phone over adb: a closed list of actions, each logged. |
 | `src/higgsfield.js` | Optional video generation through the official command-line tool: pinned install, sign-in, cost, generate. |

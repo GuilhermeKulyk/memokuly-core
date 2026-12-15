@@ -23,6 +23,7 @@ const usage = require('./usage');
 const higgsfield = require('./higgsfield');
 const studio = require('./studio');
 const pilot = require('./pilot');
+const brief = require('./brief');
 const { createGuard } = require('./guard');
 
 // What makes a folder look like a project, for the list of folders found on the machine.
@@ -194,13 +195,20 @@ async function createPanel({ engine = null, config = {} } = {}) {
   let held = null;
   function tick(now = Date.now()) {
     if (!pilot.isOn()) { held = null; return []; }
-    const projects = store.listProjects().map(projectState).map((p) => ({
+    const projects = snapshot(store.listProjects().map(projectState));
+    let memory = pilot.forget(pilot.loadMemory(), projects);
+    const plan = pilot.decide({ projects, usage: usage.peek() }, memory, now);
+    return apply(plan, memory, now);
+  }
+  // What the pilot looks at in each project.
+  function snapshot(list) {
+    return list.map((p) => ({
       slug: p.slug, exists: p.exists, goal: p.goal, state: p.state, auto: p.auto, running: p.orchestrating || p.elsewhere, tasks: p.tasks.length,
       openTasks: p.tasks.filter((x) => ['todo', 'doing', 'review'].includes(x.status) && !x.needs).length, blocked: p.inbox.some((i) => i.scope === 'project'),
       endedAt: p.ended ? p.ended.at : null, endedStatus: p.ended ? p.ended.status : null, marketing: p.marketing,
     }));
-    let memory = pilot.forget(pilot.loadMemory(), projects);
-    const plan = pilot.decide({ projects, usage: usage.peek() }, memory, now);
+  }
+  function apply(plan, memory, now) {
     if (plan.held && plan.held !== held) pilot.log({ action: 'hold', reason: plan.held });
     held = plan.held;
     const done = [];
@@ -221,7 +229,15 @@ async function createPanel({ engine = null, config = {} } = {}) {
 
   const state = () => {
     const base = baseState();
-    return { ...base, pending: pending(base.projects), pilot: { on: pilot.isOn(), held, log: pilot.recent(14) } };
+    const known = brief.loadKnown();
+    const marked = brief.stamp(pending(base.projects), known);
+    brief.saveKnown(marked.known, known);
+    // What the pilot would do now. With the pilot off these are suggestions the person can take with one click.
+    const shot = snapshot(base.projects);
+    const plan = pilot.decide({ projects: shot, usage: base.usage }, pilot.forget(pilot.loadMemory(), shot));
+    const posts = Object.fromEntries(base.projects.map((p) => [p.slug, marketing.load(p.slug).posts]));
+    return { ...base, pending: marked.list, brief: brief.build({ projects: base.projects, pending: marked.list, posts }),
+      pilot: { on: pilot.isOn(), held: pilot.isOn() ? held : plan.held, log: pilot.recent(14), next: plan.actions.map((a) => ({ type: a.type, slug: a.slug, reason: a.reason, request: a.request || '' })) } };
   };
   const baseState = () => ({
     newBase: newBase(),
