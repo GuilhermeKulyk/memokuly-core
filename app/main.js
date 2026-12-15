@@ -29,6 +29,10 @@ async function open() {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
   });
+  ipcMain.handle('memokuly:pick-media', async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Media', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'mov', 'webm', 'm4v'] }] });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  });
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1000, minHeight: 620, title: 'Memokuly', backgroundColor: '#121214', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },

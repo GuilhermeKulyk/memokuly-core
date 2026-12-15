@@ -16,6 +16,10 @@ const workspace = require('./workspace');
 const journal = require('./journal');
 const tools = require('./tools');
 const chat = require('./chat');
+const marketing = require('./marketing');
+const phone = require('./phone');
+const usage = require('./usage');
+const higgsfield = require('./higgsfield');
 const { createGuard } = require('./guard');
 
 // What makes a folder look like a project, for the list of folders found on the machine.
@@ -92,6 +96,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
     const ticket = (id) => store.ticketId(p, { id });
     return {
       slug: p.slug, name: p.name, path: p.path, exists, git: exists && workspace.gitMode(p), goal: p.goal || '', verify: p.verify || '', setup: p.setup || '',
+      marketing: mkSummary(p.slug),
       config: orchestrator.config(p), state: s.state, progress: s.progress, counts: s.tasks, tokens: s.tokens,
       orchestrating: !!run, elsewhere: !run && !!s.orchestrator, ended: ended.get(p.slug) || null,
       branch: exists && workspace.gitMode(p) ? workspace.integrationBranch(p) : null,
@@ -117,7 +122,24 @@ async function createPanel({ engine = null, config = {} } = {}) {
     return scanned.list.map((r) => ({ path: r.path, exists: r.found !== null, found: (r.found || []).filter((f) => !taken(f.path)) }));
   }
 
+  // The phone is asked in the background, so the screen never waits for the cable.
+  let phoneState = { at: 0, busy: false, value: { adb: !!phone.adbPath(), devices: [], error: null } };
+  function phoneNow() {
+    if (!phoneState.busy && Date.now() - phoneState.at > 4000) {
+      phoneState.busy = true;
+      phone.status().then((value) => { phoneState = { at: Date.now(), busy: false, value }; }, () => { phoneState.busy = false; phoneState.at = Date.now(); });
+    }
+    return { ...phoneState.value, chosen: store.readJson('settings.json', {}).phone || null };
+  }
+  marketing.recover();
+  const run = (extra) => ({ guardPipe: guard.pipe, ...(engine ? { engine } : {}), ...extra });
+  const mkSummary = (slug) => {
+    const d = marketing.load(slug);
+    return { accounts: d.accounts.length, waiting: d.posts.filter((x) => x.status === 'waiting').length, approved: d.posts.filter((x) => x.status === 'approved').length };
+  };
+
   const state = () => ({
+    usage: usage.peek(), phone: phoneNow(), higgsfield: { ...higgsfield.status(), error: connectError },
     roots: rootsState(store.listProjects()),
     projects: store.listProjects().map(projectState),
     agents: store.listAgents().map((a) => ({ id: a.id, name: a.name, engine: a.engine, model: a.model, roles: store.rolesOf(a), parallel: a.parallel || 1 })),
@@ -159,8 +181,35 @@ async function createPanel({ engine = null, config = {} } = {}) {
     'chat': (b, slug) => { chat.send(slug, b.text, { guardPipe: guard.pipe, ...(engine ? { engine } : {}) }); },
     'chat-stop': (b, slug) => { chat.stop(slug); },
     'chat-reset': (b, slug) => chat.reset(slug),
+    // Promotion: profile, accounts and the queue of posts. Publishing starts only here, from the person.
+    'mk-profile': (b, slug) => { marketing.saveProfile(slug, b); },
+    'mk-account': (b, slug) => { marketing.saveAccount(slug, b); },
+    'mk-account-remove': (b, slug) => { marketing.removeAccount(slug, b.id); },
+    'mk-post': (b, slug) => { marketing.addPost(slug, b, 'user'); },
+    'mk-edit': (b, slug) => { marketing.edit(slug, b.post, b); },
+    'mk-remove': (b, slug) => { marketing.removePost(slug, b.post); },
+    'mk-decide': (b, slug) => { marketing.decide(slug, b.post, b.decision, b.note); },
+    'mk-draft': (b, slug) => { marketing.start(slug, 'draft', run({ request: b.request })); },
+    'mk-publish': (b, slug) => { marketing.start(slug, 'publish', run({ post: b.post })); },
+    'mk-stop': (b, slug) => { marketing.stop(slug); },
+    'mk-video-cost': async (b, slug) => ({ data: { credits: await marketing.videoCost(slug, b.post) } }),
+    'mk-video': (b, slug) => { marketing.generateVideo(slug, b.post).catch((e) => { videoErrors.set(`${slug}:${b.post}`, e.message); }); },
+    'phone-select': (b) => { store.writeJson('settings.json', { ...store.readJson('settings.json', {}), phone: b.serial || null }); },
+    'phone-shot': async () => ({ data: { png: (await phone.screenshot(store.readJson('settings.json', {}).phone || null)).toString('base64') } }),
+    'usage-refresh': async () => { usage._reset(); await usage.fetchUsage(); },
+    'hf-install': () => { higgsfield.install().catch((e) => { connectError = e.message; }); },
+    'hf-login': () => { higgsfield.login().catch((e) => { connectError = e.message; }); },
+    'hf-logout': () => { higgsfield.logout(); },
     'approval': (b) => { guard.answer(Number(b.id), b.allow === true); approvals.delete(Number(b.id)); },
   };
+
+  const videoErrors = new Map();
+  let connectError = null;
+  function marketingState(slug) {
+    const s = marketing.state(slug);
+    for (const x of s.posts) { x.generating = marketing.isGenerating(slug, x.id); x.video_error = videoErrors.get(`${slug}:${x.id}`) || null; if (x.generating) videoErrors.delete(`${slug}:${x.id}`); }
+    return s;
+  }
 
   // One entry point for both fronts (the app window over IPC, the browser page over HTTP):
   // call('state') and call('chat/<project>') read; call('<action>/<project>', body) acts.
@@ -170,17 +219,19 @@ async function createPanel({ engine = null, config = {} } = {}) {
     if (body === null || body === undefined) {
       if (name === 'state') return state();
       if (name === 'chat' && slug) return chat.state(slug);
+      if (name === 'marketing' && slug) return marketingState(store.requireProject(slug).slug);
       throw new Error('not found');
     }
     if (!Object.prototype.hasOwnProperty.call(actions, name)) throw new Error('not found');
+    const done = (out) => ({ ok: true, message: typeof out === 'string' ? out : null, ...(out && out.data ? { data: out.data } : {}) });
     const out = actions[name](body, slug);
-    return { ok: true, message: typeof out === 'string' ? out : null };
+    return out && typeof out.then === 'function' ? out.then(done) : done(out);
   }
 
   return {
     call,
     async close() {
-      for (const p of store.listProjects()) { try { chat.stop(p.slug); } catch { /* nothing running */ } }
+      for (const p of store.listProjects()) { try { chat.stop(p.slug); marketing.stop(p.slug); } catch { /* nothing running */ } }
       for (const run of runs.values()) run.handle.stop();
       await Promise.allSettled([...runs.values()].map((r) => r.handle.done));
       await guard.stop();
@@ -212,7 +263,8 @@ async function serve({ port = 4477, open = false, engine = null, config = {} } =
     let raw = '';
     req.on('data', (d) => { raw += d; if (raw.length > MAX_BODY) req.destroy(); });
     req.on('end', () => {
-      try { return send(res, 200, panel.call(route, raw ? JSON.parse(raw) : {})); } catch (e) { return send(res, e.message === 'not found' ? 404 : 400, { error: e.message }); }
+      const fail = (e) => send(res, e.message === 'not found' ? 404 : 400, { error: e.message });
+      try { return Promise.resolve(panel.call(route, raw ? JSON.parse(raw) : {})).then((out) => send(res, 200, out), fail); } catch (e) { return fail(e); }
     });
     return undefined;
   });

@@ -249,8 +249,10 @@ const DEFAULT_AGENT = { id: 'dev', name: 'Developer', engine: 'claude', model: '
 const DEFAULT_REVIEWER = { ...DEFAULT_AGENT, id: 'reviewer', name: 'Reviewer', role: 'Code reviewer', roles: ['reviewer'] };
 
 // The agent the person talks to in the chat. It plans and relays; it never builds.
-const DEFAULT_ASSISTANT = { ...DEFAULT_AGENT, id: 'assistant', name: 'Assistant', role: 'Project assistant', roles: ['chat'], model: 'sonnet' };
-const DEFAULTS = [DEFAULT_AGENT, DEFAULT_REVIEWER, DEFAULT_ASSISTANT];
+const DEFAULT_ASSISTANT = { ...DEFAULT_AGENT, id: 'assistant', name: 'Jairo', role: 'CTO and the person\'s contact', roles: ['chat'], model: 'sonnet' };
+// The agent that promotes each project: drafts posts and publishes the approved ones on the phone.
+const DEFAULT_MARKETING = { ...DEFAULT_AGENT, id: 'marketing', name: 'Nina', role: 'Promotion', roles: ['marketing'], model: 'sonnet' };
+const DEFAULTS = [DEFAULT_AGENT, DEFAULT_REVIEWER, DEFAULT_ASSISTANT, DEFAULT_MARKETING];
 
 // Saved agents replace the defaults with the same id; "disabled" switches one off.
 function listAgents() {

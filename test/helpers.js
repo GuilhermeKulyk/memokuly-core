@@ -1,4 +1,5 @@
 'use strict';
+process.env.MEMOKULY_CORE_USAGE = 'off'; // tests never ask the real Claude Code for the plan usage
 // Every test file runs in its own process with its own temporary data folder.
 const fs = require('fs');
 const os = require('os');

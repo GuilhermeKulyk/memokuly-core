@@ -7,6 +7,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { z } = require('zod');
 const tools = require('../src/tools');
+const marketing = require('../src/marketing').tools;
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : null; };
 const ctx = { agent: arg('agent') || 'user', key: arg('key') || '' };
@@ -14,7 +15,7 @@ const ctx = { agent: arg('agent') || 'user', key: arg('key') || '' };
 const server = new McpServer({ name: 'orchestrator', version: '1.0.0' });
 const text = (value) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
 const wrap = (fn) => async (args) => {
-  try { return text(fn(ctx, args)); } catch (e) { return { ...text(`Error: ${e.message}`), isError: true }; }
+  try { return text(await fn(ctx, args)); } catch (e) { return { ...text(`Error: ${e.message}`), isError: true }; }
 };
 
 const project = z.string().optional().describe('Project slug or name; defaults to the mission project');
@@ -75,5 +76,47 @@ server.registerTool('return_task', {
   description: 'Review step: sends a task in review back to doing with the reason (what failed and how to repeat it). Not allowed for the agent that delivered it.',
   inputSchema: { project, task, reason: z.string().min(3).max(2000) },
 }, wrap(tools.returnTask));
+
+// ---------- promotion: drafting posts, and publishing an approved one on the person's phone ----------
+const video = z.object({ prompt: z.string().min(10).max(2000), model: z.string().optional(), duration: z.number().int().min(3).max(15).optional(), aspect: z.enum(['9:16', '16:9', '1:1']).optional() });
+const postFields = {
+  account: z.string().describe('Account id from marketing_brief (a1) or network:handle'),
+  type: z.enum(['image', 'video', 'reel', 'story', 'carousel', 'text']),
+  caption: z.string().max(2200).describe('The text of the post, without the hashtags'),
+  hashtags: z.array(z.string().max(40)).max(30).optional(),
+  idea: z.string().max(600).optional().describe('What the picture or video should show, when it does not exist yet'),
+  media: z.string().optional().describe('Path of an existing picture or video, absolute or relative to the project folder'),
+  video_prompt: video.optional().describe('A video to generate; the person decides whether to pay for it'),
+  scheduled_at: z.string().optional().describe('Suggested date and time (ISO 8601)'),
+};
+server.registerTool('marketing_brief', {
+  description: 'Promotion agent: the project, its promotion profile (audience, tone, pillars, what to avoid), the registered accounts and the posts in the queue.',
+  inputSchema: { project },
+}, wrap(marketing.brief));
+server.registerTool('draft_post', {
+  description: 'Promotion agent: drafts one post for one account. It waits for the person; nothing is published by this.',
+  inputSchema: { project, ...postFields },
+}, wrap(marketing.draft));
+server.registerTool('revise_post', {
+  description: 'Promotion agent: rewrites a post the person sent back for a change. It goes back to waiting for the person.',
+  inputSchema: { project, post: z.string().describe('Post id (p3)'), caption: postFields.caption.optional(), hashtags: postFields.hashtags, idea: postFields.idea, media: postFields.media, video_prompt: postFields.video_prompt, type: postFields.type.optional() },
+}, wrap(marketing.revise));
+server.registerTool('report_post', {
+  description: 'Publishing only: records how publishing the post ended. ok true only when the published post was seen on the screen.',
+  inputSchema: { ok: z.boolean(), link: z.string().max(300).optional(), note: z.string().max(600).optional().describe('What blocked the post, or anything the person should know') },
+}, wrap(marketing.report));
+server.registerTool('phone_share', {
+  description: 'Publishing only: copies the post media to the phone and opens the network app on its new-post screen with the media (and the caption, where the app accepts it) attached.',
+  inputSchema: { with_caption: z.boolean().optional() },
+}, wrap(marketing.share));
+server.registerTool('phone_open_app', { description: 'Publishing only: opens the app of the post\'s network on the phone.', inputSchema: {} }, wrap(marketing.open));
+server.registerTool('phone_screen', { description: 'Publishing only: lists what is on the phone screen: "x,y [tap] text (label) #id" per line.', inputSchema: {} }, wrap(marketing.screen));
+server.registerTool('phone_screenshot', { description: 'Publishing only: a picture of the phone screen, for when phone_screen is not enough.', inputSchema: {} }, async () => {
+  try { return { content: [{ type: 'image', data: (await marketing.screenshot(ctx)).toString('base64'), mimeType: 'image/png' }] }; } catch (e) { return { ...text(`Error: ${e.message}`), isError: true }; }
+});
+server.registerTool('phone_tap', { description: 'Publishing only: taps the phone screen at x,y.', inputSchema: { x: z.number(), y: z.number() } }, wrap(marketing.tap));
+server.registerTool('phone_swipe', { description: 'Publishing only: swipes on the phone screen.', inputSchema: { x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), ms: z.number().optional() } }, wrap(marketing.swipe));
+server.registerTool('phone_type', { description: 'Publishing only: types text into the focused field of the phone.', inputSchema: { text: z.string().min(1).max(2200) } }, wrap(marketing.type));
+server.registerTool('phone_key', { description: 'Publishing only: presses BACK, HOME, ENTER, DEL, TAB, APP_SWITCH or WAKEUP.', inputSchema: { key: z.string() } }, wrap(marketing.key));
 
 server.connect(new StdioServerTransport());

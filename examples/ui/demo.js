@@ -11,6 +11,7 @@ const { execFileSync } = require('child_process');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memokuly-core-demo-'));
 process.env.MEMOKULY_CORE_HOME = path.join(root, 'home');
+process.env.MEMOKULY_CORE_USAGE = 'off';
 const store = require('../../src/store');
 const { serve } = require('../../src/ui');
 

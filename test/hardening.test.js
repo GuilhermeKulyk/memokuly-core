@@ -63,11 +63,11 @@ test('an agent cannot close its own work or invent tasks', () => {
 });
 
 test('default agents cover dev, planner, reviewer and chat; saved agents override them', () => {
-  assert.deepStrictEqual(store.listAgents().map((a) => a.id), ['dev', 'reviewer', 'assistant']);
+  assert.deepStrictEqual(store.listAgents().map((a) => a.id), ['dev', 'reviewer', 'assistant', 'marketing']);
   assert.throws(() => tools.answerTask({ agent: 'dev', key: '' }, { project: 'deps', task: 't2', text: 'yes' }), /cannot answer for a person/);
   store.saveAgent({ id: 'dev2', roles: ['dev'] });
   store.saveAgent({ id: 'reviewer', disabled: true });
-  assert.deepStrictEqual(store.listAgents().map((a) => a.id), ['dev', 'assistant', 'dev2']);
+  assert.deepStrictEqual(store.listAgents().map((a) => a.id), ['dev', 'assistant', 'marketing', 'dev2']);
   assert.deepStrictEqual(store.saveAgent({ id: 'reviewer', disabled: false }).roles, ['reviewer']);
 });
 
