@@ -8,7 +8,8 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const os = require('os');
+const { spawn, execFileSync } = require('child_process');
 const store = require('./store');
 const missions = require('./missions');
 const orchestrator = require('./orchestrator');
@@ -138,7 +139,41 @@ async function createPanel({ engine = null, config = {} } = {}) {
     return { accounts: d.accounts.length, waiting: d.posts.filter((x) => x.status === 'waiting').length, approved: d.posts.filter((x) => x.status === 'approved').length };
   };
 
+  // Where a brand-new project is created unless the person chooses another place: the first
+  // project folder, or Documents.
+  function newBase() {
+    const first = roots().find((r) => fs.existsSync(r));
+    if (first) return first;
+    const docs = path.join(os.homedir(), 'Documents');
+    return fs.existsSync(docs) ? docs : os.homedir();
+  }
+  // A new project from nothing: a new folder with a README, as a git repository with one commit
+  // so agents can work in parallel from the start.
+  function createProject(b) {
+    const name = String(b.name || '').trim();
+    if (!name) throw new Error('Give the project a name.');
+    const folder = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, '-').replace(/^\.+|\.+$/g, '').slice(0, 60);
+    if (!folder) throw new Error('The name needs letters or numbers.');
+    const parent = path.resolve(String(b.parent || '').trim() || newBase());
+    if (!fs.existsSync(parent) || !fs.statSync(parent).isDirectory()) throw new Error(`Folder not found: ${parent}`);
+    const dir = path.join(parent, folder);
+    if (fs.existsSync(dir)) throw new Error(`There is already a folder named "${folder}" there. Choose another name, or add it as an existing project.`);
+    if (store.listProjects().some((p) => p.slug === store.slugify(name))) throw new Error('There is already a project with this name.');
+    fs.mkdirSync(dir);
+    const goal = String(b.goal || '').trim();
+    fs.writeFileSync(path.join(dir, 'README.md'), `# ${name}\n${goal ? `\n${goal}\n` : ''}`);
+    try {
+      const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore', windowsHide: true });
+      git('init', '-q', '-b', 'main');
+      git('add', '-A');
+      try { git('commit', '-q', '-m', 'Start'); } catch { git('-c', 'user.name=Memokuly', '-c', 'user.email=memokuly@localhost', 'commit', '-q', '-m', 'Start'); }
+    } catch { /* without git the project still works, one agent at a time */ }
+    scanned.at = 0;
+    return store.addProject({ name, path: dir, goal }).slug;
+  }
+
   const state = () => ({
+    newBase: newBase(),
     usage: usage.peek(), phone: phoneNow(), higgsfield: { ...higgsfield.status(), error: connectError },
     roots: rootsState(store.listProjects()),
     projects: store.listProjects().map(projectState),
@@ -158,6 +193,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
       for (let n = 2; used.has(store.slugify(name)); n++) name = `${base} ${n}`;
       return store.addProject({ name, path: b.path, prefix: b.prefix || null, goal: b.goal || '', verify: b.verify || null, setup: b.setup || null }).slug;
     },
+    'projects-new': (b) => createProject(b),
     'roots-add': (b) => {
       if (!b.path || !fs.existsSync(b.path) || !fs.statSync(b.path).isDirectory()) throw new Error(`Folder not found: ${b.path || '(empty)'}`);
       const dir = path.resolve(b.path);

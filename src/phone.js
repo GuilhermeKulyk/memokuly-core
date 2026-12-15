@@ -38,6 +38,11 @@ function adbPath() {
     path.join(os.homedir(), 'Android', 'Sdk', 'platform-tools', exe),
     path.join(os.homedir(), 'Library', 'Android', 'sdk', 'platform-tools', exe),
   ];
+  // winget unpacks it under its own Packages folder and only changes PATH for new shells.
+  try {
+    const packs = path.join(local, 'Microsoft', 'WinGet', 'Packages');
+    for (const d of fs.readdirSync(packs)) if (/^Google\.PlatformTools/i.test(d)) fixed.push(path.join(packs, d, 'platform-tools', exe));
+  } catch { /* no winget packages */ }
   const onPath = String(process.env.PATH || '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, exe));
   return [...fixed, ...onPath].find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null;
 }

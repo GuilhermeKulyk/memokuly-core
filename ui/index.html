@@ -121,10 +121,13 @@
 const TOKEN = '__TOKEN__';
 const PT = (navigator.language || '').toLowerCase().startsWith('pt');
 const STR = {
-  projects: ['Projects', 'Projetos'], newProject: ['+ Add projects', '+ Adicionar projetos'],
-  addTitle: ['Add projects', 'Adicionar projetos'], how: ['How it works', 'Como funciona'],
-  step1: ['Choose the folder where you keep your projects (you can add more than one).', 'Escolha a pasta onde ficam seus projetos (pode adicionar mais de uma).'],
-  step2: ['Click Add on each project you want here. It shows up in the list on the left.', 'Clique em Adicionar em cada projeto que você quer aqui. Ele aparece na lista da esquerda.'],
+  projects: ['Projects', 'Projetos'], newProject: ['+ New project', '+ Novo projeto'],
+  createTitle: ['Create a new project', 'Criar um projeto novo'], createWhy: ['Starts from zero: a new folder is created for it.', 'Começa do zero: uma pasta nova é criada para ele.'],
+  projName: ['Project name', 'Nome do projeto'], whereLabel: ['Where the folder is created', 'Onde a pasta é criada'], changePlace: ['Change…', 'Trocar…'], createBtn: ['Create project', 'Criar projeto'],
+  existingTitle: ['Or bring in a project you already have', 'Ou traga um projeto que você já tem'],
+  addTitle: ['New project', 'Novo projeto'], how: ['How it works', 'Como funciona'],
+  step1: ['Create a new project below, or bring in one you already have on this computer.', 'Crie um projeto novo logo abaixo, ou traga um que você já tem neste computador.'],
+  step2: ['It shows up in the list on the left. Click it to open.', 'Ele aparece na lista da esquerda. Clique para abrir.'],
   step3: ['Open the project, write what you want done and click Start. Or just ask in the chat on the right.', 'Abra o projeto, escreva o que você quer pronto e clique em Iniciar. Ou só peça no chat à direita.'],
   step4: ['Agents do the work. If they need a decision from you, it appears under "Waiting for you".', 'Os agentes fazem o trabalho. Se precisarem de uma decisão sua, aparece em "Esperando você".'],
   pickRoot: ['Choose a folder of projects…', 'Escolher pasta de projetos…'], pickOne: ['Add a single folder…', 'Adicionar uma pasta só…'], rootPath: ['Full path of the folder', 'Caminho completo da pasta'],
@@ -350,15 +353,25 @@ async function addProject(dir) {
 // The screen that adds projects: a short guide, the folders where projects live, what is in them.
 function home() {
   const typed = APP ? null : h('input', { placeholder: 'C:\\code' });
+  const n = { name: h('input', { placeholder: PT ? 'ex.: Loja de sabonetes' : 'e.g. Soap shop' }), goal: h('textarea', { placeholder: t('goalHint'), style: 'min-height:80px' }), parent: h('input', { value: state.newBase }) };
+  const create = async () => {
+    try { const r = await api('projects-new', { name: n.name.value, goal: n.goal.value, parent: n.parent.value }); await refresh(); select(r.message); } catch (e) { toast(e.message); }
+  };
   const kinds = { git: 'kindGit', code: 'kindCode', folder: 'kindFolder' };
   return h('div', { style: 'display:grid;gap:16px;max-width:860px' },
     h('div', { class: 'row' }, h('span', { style: 'font-size:26px;font-weight:750' }, t('addTitle')), h('span', { class: 'grow' }),
       state.projects.length ? h('button', { onclick: () => { creating = false; clearCenter(); render(); } }, t('back')) : null),
     h('div', { class: 'card' }, h('h2', {}, t('how')), h('ol', { class: 'steps' }, ['step1', 'step2', 'step3', 'step4'].map((k) => h('li', {}, t(k))))),
+    h('div', { class: 'card', style: 'display:grid;gap:10px;border-color:var(--accent)' }, h('div', {}, h('b', { style: 'font-size:16px' }, t('createTitle')), h('div', { class: 'soft' }, t('createWhy'))),
+      field(t('projName'), n.name), field(t('goalAsk'), n.goal),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap;align-items:flex-end' }, h('div', { class: 'grow' }, field(t('whereLabel'), n.parent)),
+        APP ? h('button', { onclick: async () => { const dir = await APP.pickFolder(); if (dir) n.parent.value = dir; } }, t('changePlace')) : null),
+      h('div', {}, h('button', { class: 'primary', onclick: create }, t('createBtn')))),
+    h('h2', { style: 'margin:6px 0 0' }, t('existingTitle')),
     h('div', { class: 'card', style: 'display:grid;gap:10px' },
       typed ? field(t('rootPath'), typed) : null,
       h('div', { class: 'row' },
-        h('button', { class: 'primary', onclick: async () => { const dir = await askFolder(typed); if (dir) act('roots-add', { path: dir }); } }, t('pickRoot')),
+        h('button', { onclick: async () => { const dir = await askFolder(typed); if (dir) act('roots-add', { path: dir }); } }, t('pickRoot')),
         h('button', { onclick: async () => { const dir = await askFolder(typed); if (dir) addProject(dir); } }, t('pickOne')))),
     h('h2', { style: 'margin:6px 0 0' }, t('myFolders')),
     !state.roots.length ? h('div', { class: 'soft' }, t('noRoots')) : null,
@@ -599,7 +612,7 @@ function render() {
   $('barBox').style.cssText = 'display:flex;gap:10px;align-items:center';
   $('chat').style.visibility = p && !creating && !showConn ? 'visible' : 'hidden';
   if (showConn) { paint('conn', [state.phone, state.higgsfield, state.usage, state.agents, shot && shot.length, state.projects.length], connections); return; }
-  if (creating || !p) { paint('home', [state.roots, state.projects.length], home); return; }
+  if (creating || !p) { paint('home', [state.roots, state.projects.length, state.newBase], home); return; }
   paint('head', [p.slug, p.name, p.goal, p.state, p.progress, p.tokens, p.orchestrating, p.elsewhere, p.exists, p.git, p.ended, tab, p.inbox.length, p.tasks.length, p.marketing], () => head(p));
   paint('approvals', state.approvals, () => approvalsBox(state.approvals));
   if (tab === 'board') {

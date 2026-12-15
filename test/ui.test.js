@@ -129,3 +129,19 @@ test('the panel registers accounts, queues posts and refuses to publish what is 
   m = panel.call('marketing/promo');
   assert.deepStrictEqual(m.posts, []);
 });
+
+test('a new project is created from nothing: folder, first commit and goal', async (t) => {
+  const panel = await require('../src/ui').createPanel({ engine: { run: () => { throw new Error('not used'); } } });
+  t.after(() => panel.close());
+  const parent = path.join(root, 'fresh');
+  fs.mkdirSync(parent);
+  assert.throws(() => panel.call('projects-new', { name: '', parent }), /Give the project a name/);
+  assert.throws(() => panel.call('projects-new', { name: 'X', parent: path.join(parent, 'missing') }), /Folder not found/);
+  assert.strictEqual(panel.call('projects-new', { name: 'Soap: Shop?', goal: 'Sell soap online', parent }).message, 'soap-shop');
+  const p = store.requireProject('soap-shop');
+  assert.deepStrictEqual([p.path, p.goal], [path.join(parent, 'Soap-Shop'), 'Sell soap online']);
+  assert.match(fs.readFileSync(path.join(p.path, 'README.md'), 'utf8'), /^# Soap: Shop\?\n\nSell soap online\n$/);
+  assert.strictEqual(panel.call('state').projects.find((x) => x.slug === 'soap-shop').git, true, 'ready for agents to work in parallel');
+  assert.throws(() => panel.call('projects-new', { name: 'Soap Shop', parent }), /already/);
+  assert.ok(fs.existsSync(panel.call('state').newBase));
+});
