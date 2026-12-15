@@ -127,7 +127,7 @@ function updateTask(slug, ref, patch) {
     const t = findTask(p, ref);
     if (!t) throw new Error(`Task not found: ${ref}`);
     if (patch.status !== undefined && !TASK_STATUS.includes(patch.status)) throw new Error(`Invalid status: ${patch.status}`);
-    for (const k of ['status', 'owner', 'title', 'body', 'complexity', 'branch', 'commit']) if (patch[k] !== undefined) t[k] = patch[k];
+    for (const k of ['status', 'owner', 'title', 'body', 'complexity', 'branch', 'commit', 'delivered_by']) if (patch[k] !== undefined) t[k] = patch[k];
     t.updated_at = now();
     return t;
   });

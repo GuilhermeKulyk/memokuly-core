@@ -51,8 +51,34 @@ function deliverTask(ctx, { project, task, summary, proof, commit, branch }) {
   const t = taskOf(p, task);
   const extra = [commit ? `Commit: ${commit}` : '', branch ? `Branch: ${branch}` : ''].filter(Boolean).join(' | ');
   store.commentTask(p.slug, t.id, { by: ctx.agent, text: `Delivered: ${summary}\nProof: ${proof}${extra ? `\n${extra}` : ''}` });
-  store.updateTask(p.slug, t.id, { status: 'review', ...(commit ? { commit } : {}), ...(branch ? { branch } : {}) });
+  store.updateTask(p.slug, t.id, { status: 'review', delivered_by: ctx.agent, ...(commit ? { commit } : {}), ...(branch ? { branch } : {}) });
   return `${store.ticketId(p, t)} delivered for review.`;
 }
 
-module.exports = { projectFor, listTasks, getTask, commentTask, updateTask, deliverTask };
+// Review handoff: only a task in review can be judged, and never by the agent who delivered it.
+function reviewable(ctx, p, t) {
+  const id = store.ticketId(p, t);
+  if (t.status !== 'review') throw new Error(`${id} is ${t.status}, not in review.`);
+  if (t.delivered_by && t.delivered_by === ctx.agent) throw new Error(`${id} was delivered by ${ctx.agent}: another agent must review it.`);
+  return id;
+}
+
+function approveTask(ctx, { project, task, result }) {
+  const p = projectFor(ctx, project);
+  const t = taskOf(p, task);
+  const id = reviewable(ctx, p, t);
+  store.commentTask(p.slug, t.id, { by: ctx.agent, text: `Approved: ${result}` });
+  store.updateTask(p.slug, t.id, { status: 'done' });
+  return `${id} approved and closed.`;
+}
+
+function returnTask(ctx, { project, task, reason }) {
+  const p = projectFor(ctx, project);
+  const t = taskOf(p, task);
+  const id = reviewable(ctx, p, t);
+  store.commentTask(p.slug, t.id, { by: ctx.agent, text: `Returned: ${reason}` });
+  store.updateTask(p.slug, t.id, { status: 'doing' });
+  return `${id} returned to doing with the reason.`;
+}
+
+module.exports = { projectFor, listTasks, getTask, commentTask, updateTask, deliverTask, approveTask, returnTask };

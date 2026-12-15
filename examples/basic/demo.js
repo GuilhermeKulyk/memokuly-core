@@ -47,6 +47,15 @@ const fakeEngine = {
   });
   const t = store.findTask(store.requireProject(project.slug), task.id);
   console.log(`mission ${end.status} after ${end.rounds.length} rounds; task ${store.ticketId(project, t)} is ${t.status}`);
+  // Review handoff: a second agent returns the work once, then approves it.
+  const tools = require('../../src/tools');
+  const reviewer = { agent: 'reviewer', key: '' };
+  const show = (what) => console.log(`${what}: ${store.ticketId(project, task)} is ${store.findTask(store.requireProject(project.slug), task.id).status}`);
+  tools.returnTask(reviewer, { project: project.slug, task: task.id, reason: 'greeting.txt has no trailing newline check' });
+  show('reviewer returned it');
+  tools.deliverTask({ agent: 'dev', key: '' }, { project: project.slug, task: task.id, summary: 'Added the check', proof: 'cat greeting.txt' });
+  tools.approveTask(reviewer, { project: project.slug, task: task.id, result: 'greeting.txt reads correctly' });
+  show('reviewer approved it');
   console.log(`greeting.txt: ${fs.readFileSync(path.join(folder, 'greeting.txt'), 'utf8').trim()}`);
   fs.rmSync(root, { recursive: true, force: true });
 })().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -45,4 +45,14 @@ server.registerTool('deliver_task', {
   inputSchema: { project, task, summary: z.string().min(3).max(2000), proof: z.string().min(3).max(2000), commit: z.string().optional(), branch: z.string().optional() },
 }, wrap(tools.deliverTask));
 
+server.registerTool('approve_task', {
+  description: 'Review step: approves a task in review after checking its proof, and closes it (done). Not allowed for the agent that delivered it.',
+  inputSchema: { project, task, result: z.string().min(3).max(2000).describe('What you checked and saw') },
+}, wrap(tools.approveTask));
+
+server.registerTool('return_task', {
+  description: 'Review step: sends a task in review back to doing with the reason (what failed and how to repeat it). Not allowed for the agent that delivered it.',
+  inputSchema: { project, task, reason: z.string().min(3).max(2000) },
+}, wrap(tools.returnTask));
+
 server.connect(new StdioServerTransport());

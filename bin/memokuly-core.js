@@ -5,6 +5,8 @@
 //   memokuly-core add-task <project> <title> [--body text] [--complexity low|medium|high]
 //   memokuly-core list [project]
 //   memokuly-core add-agent <id> [--name N] [--engine claude|codex] [--model M] [--full-access]
+//   memokuly-core approve <project> <task> --agent <id> --result text
+//   memokuly-core return <project> <task> --agent <id> --reason text
 //   memokuly-core run <project> <task> [--agent dev] [--rounds 8] [--goal text]
 const readline = require('readline');
 const store = require('../src/store');
@@ -30,6 +32,8 @@ const USAGE = `Usage:
   memokuly-core add-task <project> <title> [--body text] [--complexity low|medium|high]
   memokuly-core list [project]
   memokuly-core add-agent <id> [--name N] [--engine claude|codex] [--model M] [--full-access]
+  memokuly-core approve <project> <task> --agent <id> --result text
+  memokuly-core return <project> <task> --agent <id> --reason text
   memokuly-core run <project> <task> [--agent dev] [--rounds 8] [--goal text]`;
 
 function list(ref) {
@@ -99,6 +103,14 @@ async function main() {
     case 'add-agent': {
       const a = store.saveAgent({ id: pos[0], ...(flags.name ? { name: flags.name } : {}), ...(flags.engine ? { engine: flags.engine } : {}), ...(flags.model ? { model: flags.model } : {}), fullAccess: flags['full-access'] === true });
       return console.log(`Agent ${a.id} saved (${a.engine}, model ${a.model}).`);
+    }
+    case 'approve':
+    case 'return': {
+      const tools = require('../src/tools');
+      if (!flags.agent || flags.agent === true) throw new Error('--agent <id> is required: the reviewer.');
+      const ctx = { agent: flags.agent, key: '' };
+      if (cmd === 'approve') return console.log(tools.approveTask(ctx, { project: pos[0], task: pos[1], result: flags.result }));
+      return console.log(tools.returnTask(ctx, { project: pos[0], task: pos[1], reason: flags.reason }));
     }
     case 'run': return run(pos[0], pos[1], flags);
     default: return console.log(USAGE);
