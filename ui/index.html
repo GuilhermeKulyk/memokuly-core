@@ -282,6 +282,12 @@ function tip(el, text) {
 }
 const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n || 0));
 Object.assign(STR, { decisions: ['Decisions for the whole project', 'Decisões para o projeto todo'], decisionsWhy: ['Every agent reads these before working, so you answer once. Example: "No Docker on this machine".', 'Todo agente lê isto antes de trabalhar, então você responde uma vez só. Exemplo: "Sem Docker nesta máquina".'], decisionHint: ['A new decision…', 'Uma nova decisão…'], forAll: ['applies to the whole project', 'vale para o projeto todo'], chTokens: ['New tokens per project (cache reads left out)', 'Tokens novos por projeto (sem releitura de cache)'] });
+Object.assign(STR, { kindQuestion: ['question', 'pergunta'], kindEscalation: ['needs a decision', 'precisa de decisão'], kindReview: ['review', 'revisão'], kindBlocked: ['blocked', 'travada'], kindIntegration: ['merge problem', 'problema ao juntar'], kindBudget: ['budget spent', 'orçamento gasto'], kindAgent: ['no agent for it', 'sem agente'], kindError: ['error', 'erro'],
+  stTodo: ['to do', 'a fazer'], stDoing: ['in progress', 'em andamento'], stReview: ['in review', 'em revisão'], stBlocked: ['blocked', 'travada'], stDoneT: ['done', 'concluída'],
+  askJairo: ['Ask for a feature or a change: write it to Jairo here →', 'Quer pedir uma função ou mudança? Escreva para o Jairo aqui →'] });
+Object.assign(STR, { askBtn: ['Ask Jairo for something', 'Pedir algo ao Jairo'], askHint: ['Example: I want a dark mode. / Add a ranking screen.', 'Exemplo: quero um modo escuro. / Adiciona uma tela de ranking.'] });
+const kindWord = (k) => (STR[`kind${k[0].toUpperCase()}${k.slice(1)}`] ? t(`kind${k[0].toUpperCase()}${k.slice(1)}`) : k);
+const statusWord = (s) => t({ todo: 'stTodo', doing: 'stDoing', review: 'stReview', blocked: 'stBlocked', done: 'stDoneT' }[s] || 'stTodo');
 const t = (k) => (STR[k] || [k, k])[PT ? 1 : 0];
 const $ = (id) => document.getElementById(id);
 
@@ -506,7 +512,7 @@ function startView() {
         h('button', { class: 'small primary', onclick: () => act(a.type === 'start' ? `start/${a.slug}` : `mk-draft/${a.slug}`, a.type === 'start' ? {} : { request: a.request }) }, t('doIt'))))) : null,
     h('div', { class: 'card' }, h('h2', {}, `${t('allTasks')} (${doing.length})`),
       !doing.length ? h('div', { class: 'soft' }, t('noTasks')) : null,
-      doing.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, 'board') }, h('span', { class: 'badge' }, x.project), h('b', {}, x.id), h('span', { class: 'grow' }, x.title), h('span', { class: `badge${x.status === 'review' ? ' warn' : ' run'}` }, x.status), h('span', { class: 'soft' }, x.owner || '')))),
+      doing.map((x) => h('div', { class: 'need', onclick: () => goto(x.slug, 'board') }, h('span', { class: 'badge' }, x.project), h('b', {}, x.id), h('span', { class: 'grow' }, x.title), h('span', { class: `badge${x.status === 'review' ? ' warn' : ' run'}` }, statusWord(x.status)), h('span', { class: 'soft' }, x.owner || '')))),
     h('div', { class: 'card' }, h('h2', {}, t('workingNow')),
       !running.length ? h('div', { class: 'soft' }, t('nobody')) : null,
       running.map((m) => h('div', { class: 'need', onclick: () => goto(m.slug, 'board') }, h('span', { class: 'dot on' }), h('b', {}, m.agent), h('span', { class: 'grow' }, `${m.project}${m.task ? ` · ${m.task}` : ''} · ${m.kind}`), h('span', { class: 'soft' }, m.text || '')))),
@@ -602,6 +608,7 @@ function head(p) {
   const badge = p.orchestrating ? h('span', { class: 'badge run' }, t('running')) : p.elsewhere ? h('span', { class: 'badge run' }, t('elsewhere')) : p.state === 'done' ? h('span', { class: 'badge run' }, t('done')) : h('span', { class: 'badge' }, t('idle'));
   return h('div', { style: 'display:grid;gap:10px' },
     h('div', { class: 'row' }, h('span', { style: 'font-size:26px;font-weight:750' }, p.name), badge, h('span', { class: 'grow' }),
+      h('button', { title: t('askJairo'), onclick: () => { const i = $('chatInput'); i.focus(); i.placeholder = t('askHint'); } }, `💬 ${t('askBtn')}`),
       p.orchestrating || p.elsewhere ? h('button', { class: 'danger', onclick: () => act(`stop/${p.slug}`) }, `■ ${t('stop')}`)
         : [h('button', { title: t('planWhy'), onclick: () => act(`plan/${p.slug}`), disabled: !p.exists || !p.goal }, t('planOnly')), h('button', { class: 'primary', onclick: () => act(`start/${p.slug}`), disabled: !p.exists }, `▶ ${t('start')}`)]),
     h('div', { class: 'soft mono' }, p.path),
@@ -629,7 +636,7 @@ function inboxBox(p) {
     const buttons = i.scope === 'project' ? [h('button', { class: 'primary', onclick: () => act(`resume/${p.slug}`) }, t('resume'))]
       : i.kind === 'review' ? [input, h('button', { class: 'primary', onclick: () => send('approve') }, t('approve')), h('button', { onclick: () => send('return') }, t('sendBack'))]
         : [input, h('button', { class: 'primary', onclick: () => send('answer') }, t(i.kind === 'person' ? 'didIt' : 'answer'))];
-    return h('div', { class: 'alert warn', style: i.kind === 'person' ? 'border-width:2px' : '' }, h('div', { class: 'row' }, h('b', {}, i.task || p.name), h('span', { class: 'badge warn' }, i.kind === 'person' ? `★ ${t('yours')}` : i.kind), i.title ? h('span', {}, i.title) : null), h('pre', {}, i.text),
+    return h('div', { class: 'alert warn', style: i.kind === 'person' ? 'border-width:2px' : '' }, h('div', { class: 'row' }, h('b', {}, i.task || p.name), h('span', { class: 'badge warn' }, i.kind === 'person' ? `★ ${t('yours')}` : kindWord(i.kind)), i.title ? h('span', {}, i.title) : null), h('pre', {}, i.text),
       h('div', { class: 'row', style: 'flex-wrap:nowrap' }, buttons),
       i.scope !== 'project' && !['review', 'person'].includes(i.kind) ? h('label', { class: 'hint', style: 'display:flex;gap:6px;align-items:center' }, all, t('forAll')) : null);
   }));
@@ -691,7 +698,7 @@ function drawer(p) {
     h('div', { class: 'row' }, h('b', { style: 'font-size:17px;flex:1' }, `${x.id} · ${x.title}`), h('button', { class: 'small', onclick: () => { openTask = null; render(); } }, t('close'))),
     h('div', { class: 'row' }, h('span', { class: 'badge' }, x.status), h('span', { class: 'badge' }, x.complexity), x.owner ? h('span', { class: 'badge' }, `@${x.owner}`) : null, x.branch ? h('span', { class: 'badge mono' }, x.branch) : null,
       x.attempts ? h('span', { class: 'badge' }, `${x.attempts} ${t('attempts')}`) : null, x.returns ? h('span', { class: 'badge' }, `${x.returns} ${t('returns')}`) : null),
-    x.needs ? h('div', { class: 'alert warn' }, h('b', {}, `${t('needsYou')}: ${x.needs.kind}`), h('pre', {}, x.needs.text)) : null,
+    x.needs ? h('div', { class: 'alert warn' }, h('b', {}, `${t('needsYou')}: ${x.needs.kind === 'person' ? t('yours') : kindWord(x.needs.kind)}`), h('pre', {}, x.needs.text)) : null,
     x.body ? h('pre', {}, x.body) : null,
     x.acceptance.length ? h('div', {}, h('h2', {}, t('criteriaShort')), h('ul', { style: 'margin:0;padding-left:18px' }, x.acceptance.map((a) => h('li', {}, a)))) : null,
     h('div', {}, h('h2', {}, t('comments')), x.comments.map((c) => h('div', { class: 'comment' }, h('div', { class: 'soft' }, `${c.by} · ${new Date(c.at).toLocaleString()}`), h('pre', {}, c.text)))),

@@ -364,6 +364,7 @@ function run(slug, { engine = null, emit = () => {}, guardPipe = null, watch = f
           'You must pass to the person anything about: spending money, accounts, credentials or keys, accepting terms or licences, publishing, a legal or business choice, deleting user data, installing software, or changing what the product does. Never give a permission the person has not given.',
           'You do not change files. You may read the project and use get_task and list_tasks (pass the project slug).',
           missions.decisionsText(p),
+          missions.languageRule(),
           'End with one line of JSON only: {"answer":"what the agent should do","rule":"optional: one short decision that holds for the whole project from now on"} or {"person":"why only the person can decide this"}.',
         ].filter(Boolean).join('\n');
         const prompt = `Goal of the project: ${String(p.goal || '').slice(0, 3000)}\n\nTask ${ticket(t)}: ${t.title}\n${String(t.body || '').slice(0, 2000)}\n\nLast comments:\n${t.comments.slice(-4).map((c) => `- ${c.by}: ${String(c.text).slice(0, 600)}`).join('\n')}\n\nThe question:\n${t.needs.text}`;

@@ -171,6 +171,22 @@ const ROLE_RULES = {
   ],
 };
 
+// The language of the person: what they read on the board is written in it. It comes from
+// settings.json ("language": "pt-BR") or from the machine.
+const LANGUAGES = { pt: 'Brazilian Portuguese', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', ja: 'Japanese', zh: 'Chinese', ko: 'Korean' };
+function personLanguage() {
+  if (process.env.MEMOKULY_CORE_LANGUAGE) return process.env.MEMOKULY_CORE_LANGUAGE;
+  const set = store.readJson('settings.json', {}).language;
+  let tag = typeof set === 'string' && set.trim() ? set.trim() : '';
+  if (!tag) { try { tag = Intl.DateTimeFormat().resolvedOptions().locale || ''; } catch { tag = ''; } }
+  return LANGUAGES[tag.slice(0, 2).toLowerCase()] || 'English';
+}
+function languageRule() {
+  const lang = personLanguage();
+  if (lang === 'English') return '';
+  return `The person reads ${lang}. Write in ${lang} everything they read: task titles and bodies, acceptance criteria, comments, questions, delivery summaries and proofs, review results, tasks for the person. Code, file names, identifiers, commit messages and the project's own documentation stay as the project has them.`;
+}
+
 // Decisions made for the whole project: every agent reads them, so an answer is given once.
 function decisionsText(p) {
   const list = (p.decisions || []).map((d) => `- ${d.text}`).join('\n');
@@ -185,6 +201,7 @@ function systemPrompt(agent, p, m = {}, ws = null) {
     ...ROLE_RULES[kind](m),
     kind === 'plan' ? '' : 'Stop every server or background process you start before you report, and say in your report if one could not be stopped.',
     decisionsText(p),
+    languageRule(),
     ...(ws ? [
       `Workspace rules. Change project files only inside ${cwd}${m.branch ? ` (git branch ${m.branch})` : ''}.`,
       `Scratch files (logs, downloads, experiments, throwaway scripts) go in ${ws.tmp}; TMPDIR, TEMP and TMP already point there and it is deleted when the mission ends.`,
@@ -432,4 +449,4 @@ async function execute(id, { engine = require('./engine'), emit = () => {}, guar
   }
 }
 
-module.exports = { decisionsText, DEFAULTS, OPEN, KINDS, enqueue, execute, get, list, stop, recover, prune, isStale, tokensOf, parseReport, systemPrompt, roundPrompt, REPORT_RULE };
+module.exports = { languageRule, personLanguage, decisionsText, DEFAULTS, OPEN, KINDS, enqueue, execute, get, list, stop, recover, prune, isStale, tokensOf, parseReport, systemPrompt, roundPrompt, REPORT_RULE };
