@@ -81,7 +81,8 @@ test('two agents work in parallel; a merge conflict goes back to its author and 
   assert.strictEqual(peak, 2, 'both developers worked at the same time, each in its own worktree');
   const tasks = end.project.tasks;
   assert.ok(tasks.every((t) => t.merged));
-  assert.deepStrictEqual(tasks.map((t) => t.returns).sort(), [0, 1]);
+  assert.deepStrictEqual(tasks.map((t) => t.conflicts || 0).sort(), [0, 1]);
+  assert.deepStrictEqual(tasks.map((t) => t.returns || 0), [0, 0], 'a conflict is not counted as a rejected delivery');
   assert.ok(journal.read(p, { limit: 500 }).some((e) => e.type === 'task.conflict'));
   assert.strictEqual(fs.readFileSync(path.join(dir, 'shared.txt'), 'utf8'), 'base\n');
   store.saveAgent({ id: 'dev2', disabled: true });
