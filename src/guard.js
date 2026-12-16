@@ -47,6 +47,83 @@ function commandOf(command) {
   }
   return null;
 }
+const winPath = (f) => (process.platform === 'win32' ? String(f).replace(/^\/([a-zA-Z])\//, '$1:/') : String(f));
+const normPath = (f) => { const r = path.resolve(f); return process.platform === 'win32' ? r.toLowerCase() : r; };
+const within = (file, dir) => { const f = normPath(file); const d = normPath(dir); return f !== d && f.startsWith(d + path.sep); };
+
+// Shell words of one command, with simple variables filled in. Returns null when the command
+// uses something this reader does not follow (command substitution, globs, an unknown variable).
+function words(segment, vars) {
+  const out = [];
+  const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g;
+  for (let m = re.exec(segment); m; m = re.exec(segment)) {
+    const literal = m[2] !== undefined;
+    let w = literal ? m[2] : (m[1] !== undefined ? m[1] : m[3]);
+    if (!literal) {
+      if (/`|\$\(/.test(w)) return null;
+      let unknown = false;
+      w = w.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (all, name) => { if (vars[name] === undefined) { unknown = true; return ''; } return vars[name]; });
+      if (unknown) return null;
+      if (m[3] !== undefined && /[*?\[\]~]/.test(w)) return null;
+    }
+    out.push(w);
+  }
+  return out;
+}
+
+// True when the command deletes something and every deletion is of a path strictly inside one
+// of `dirs` (the agent's task folder and its own scratch folder), and nothing else in it is a
+// known heavy command. Anything it cannot read for certain is false: the request is then
+// handled as any other deletion.
+function deletesOnlyInside(command, dirs, cwd) {
+  const text = String(command || '').replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$)/g, ' ');
+  const vars = {};
+  let here = cwd;
+  let deleted = false;
+  const ok = (target) => {
+    const abs = path.resolve(here, winPath(target));
+    const home = dirs.find((d) => within(abs, d));
+    // Inside its own folder, the git data and the orchestrator's folder are still not the agent's to delete.
+    return !!home && !path.relative(path.resolve(home), abs).split(/[\\/]/).some((part) => part === '.git' || part === '.memokuly');
+  };
+  for (const raw of text.split(/&&|\|\||;|\n|\|/)) {
+    const seg = raw.replace(/\d*>{1,2}\s*&?\S+/g, ' ').trim();
+    if (!seg) continue;
+    const set = /^([A-Za-z_]\w*)=(.*)$/.exec(seg);
+    if (set && !/\s/.test(set[2].replace(/"[^"]*"|'[^']*'/g, ''))) {
+      const v = words(set[2], vars);
+      if (!v) return false;
+      vars[set[1]] = v.join('');
+      continue;
+    }
+    const w = words(seg, vars);
+    if (!w) { if (commandOf(seg) || /(^|\s)(rm|rmdir)(\s|$)/.test(seg)) return false; continue; }
+    if (w[0] === 'cd') { if (!w[1]) return false; here = path.resolve(here, winPath(w[1])); continue; }
+    if (w[0] === 'rm' || w[0] === 'rmdir') {
+      const targets = w.slice(1).filter((x) => !x.startsWith('-'));
+      if (!targets.length || !targets.every(ok)) return false;
+      deleted = true;
+      continue;
+    }
+    if (w[0] === 'git' && w.includes('rm') && commandOf(seg) && commandOf(seg).command === 'git rm') {
+      let i = 1;
+      let base = here;
+      if (w[1] === '-C') { base = path.resolve(here, winPath(w[2] || '')); i = 3; }
+      if (w[i] !== 'rm') return false;
+      const targets = w.slice(i + 1).filter((x) => !x.startsWith('-'));
+      const keep = here;
+      here = base;
+      const fine = targets.length > 0 && targets.every(ok);
+      here = keep;
+      if (!fine) return false;
+      deleted = true;
+      continue;
+    }
+    if (commandOf(seg)) return false;
+  }
+  return deleted;
+}
+
 // What may never become a rule: deleting is asked every time.
 const NO_RULE = 'Delete files or history';
 
@@ -193,4 +270,4 @@ function createGuard({ onAsk = () => {}, onCancel = () => {}, policy = () => und
   };
 }
 
-module.exports = { bare, commandOf, NO_RULE, ANSWER_MS, KINDS, HEAVY, ASK_RULES, DEFAULT_FREE_BRANCHES, permissionsFor, kindOf, isFreePush, isFreePushWords, newPipePath, askPipe, createGuard };
+module.exports = { deletesOnlyInside, bare, commandOf, NO_RULE, ANSWER_MS, KINDS, HEAVY, ASK_RULES, DEFAULT_FREE_BRANCHES, permissionsFor, kindOf, isFreePush, isFreePushWords, newPipePath, askPipe, createGuard };

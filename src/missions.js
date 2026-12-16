@@ -171,12 +171,20 @@ const ROLE_RULES = {
   ],
 };
 
+// Decisions made for the whole project: every agent reads them, so an answer is given once.
+function decisionsText(p) {
+  const list = (p.decisions || []).map((d) => `- ${d.text}`).join('\n');
+  return list ? `Decisions already made for this project. Follow them and do not ask about them again:\n${list}` : '';
+}
+
 function systemPrompt(agent, p, m = {}, ws = null) {
   const kind = KINDS.includes(m.kind) ? m.kind : 'work';
   const cwd = m.cwd || p.path;
   return [
     `You are ${agent.name}, ${agent.role || 'an agent'} working on the project "${p.name}" (folder: ${cwd}).`,
     ...ROLE_RULES[kind](m),
+    kind === 'plan' ? '' : 'Stop every server or background process you start before you report, and say in your report if one could not be stopped.',
+    decisionsText(p),
     ...(ws ? [
       `Workspace rules. Change project files only inside ${cwd}${m.branch ? ` (git branch ${m.branch})` : ''}.`,
       `Scratch files (logs, downloads, experiments, throwaway scripts) go in ${ws.tmp}; TMPDIR, TEMP and TMP already point there and it is deleted when the mission ends.`,
@@ -202,6 +210,7 @@ function goalText(m, p) {
   const board = p.tasks.map((t) => `- ${store.ticketId(p, t)} [${t.status}] ${t.title}`).join('\n');
   return [
     `Goal of the project: ${m.goal}`,
+    require('./machine').describe(),
     board ? `Tasks on the board:\n${board}` : 'The board is empty.',
     m.check
       ? 'Every task on the board is finished. Check the goal against the real state of the project: run it, run its tests. If something is missing or broken, add tasks for exactly that. If the goal is met, add nothing and report done.'
@@ -383,7 +392,7 @@ async function execute(id, { engine = require('./engine'), emit = () => {}, guar
         error: result.error || (result.capped ? `token cap reached (${m.token_cap})` : null),
         files: result.files.length, commands: result.commands, tokens: result.live || null,
       };
-      m = change(id, (x) => { x.rounds.push(round); x.session = result.session || x.session; x.tokens = tokensOf(x) + (result.live || 0); x.feedback = null; });
+      m = change(id, (x) => { x.rounds.push(round); x.session = result.session || x.session; x.tokens = tokensOf(x) + (result.live || 0); x.fresh = (x.fresh || 0) + (result.usage ? (result.usage.input || 0) + (result.usage.cache_write || 0) + (result.usage.output || 0) : 0); x.feedback = null; });
       emit({ mission: m.id, type: 'round_end', round });
       if (result.error && !result.capped) return finish('failed', { error: result.error });
 
@@ -423,4 +432,4 @@ async function execute(id, { engine = require('./engine'), emit = () => {}, guar
   }
 }
 
-module.exports = { DEFAULTS, OPEN, KINDS, enqueue, execute, get, list, stop, recover, prune, isStale, tokensOf, parseReport, systemPrompt, roundPrompt, REPORT_RULE };
+module.exports = { decisionsText, DEFAULTS, OPEN, KINDS, enqueue, execute, get, list, stop, recover, prune, isStale, tokensOf, parseReport, systemPrompt, roundPrompt, REPORT_RULE };

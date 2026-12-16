@@ -80,4 +80,6 @@ In order of effect on the next project:
 8. **Keep running.** The app's autopilot already restarts work; the command line should have the
    same so a headless run does not end at each question.
 
-Items 2 and 4 of "What did not work" are already fixed in the code.
+Items 2 and 4 of "What did not work" were fixed during the test. After it, items 1, 2, 3, 5, 6 and 7
+of "What to change" were built. Item 4 is only a rule in the agents' prompt: on Windows a server
+left in the background has no live parent, so the orchestrator cannot yet find it for certain.

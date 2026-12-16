@@ -214,3 +214,56 @@ test('the guard reads what the shell would run, and ordinary developer commands 
   assert.deepStrictEqual(['npm test', here, 'rm -rf build', 'git push origin main'].map((command) => policy({ key: '', input: { command } })), [true, true, false, false]);
   assert.strictEqual(require('../src/orchestrator').guardPolicy()({ key: '', input: { command: 'rm -rf build' } }), undefined, 'with a person there, a heavy command is asked');
 });
+
+test('a question goes to the technical lead first; its answer releases the task and a rule reaches every agent', async (t) => {
+  const missions = require('../src/missions');
+  const orchestrator = require('../src/orchestrator');
+  const dir = path.join(root, 'led');
+  fs.mkdirSync(dir);
+  const p = store.addProject({ name: 'Led', path: dir, goal: 'Ship it' });
+  store.addTask(p.slug, { title: 'Build the thing', created_by: 'user' });
+  store.addTask(p.slug, { title: 'Charge the card', created_by: 'user' });
+  const asked = [];
+  const systems = [];
+  const engine = {
+    run(opts, emit) {
+      if (opts.key.startsWith('lead:')) {
+        asked.push(opts.prompt);
+        const money = /card/.test(opts.prompt);
+        return { done: Promise.resolve({ answer: money ? 'This is about money.\n{"person":"spending money is the person\'s call"}' : 'Use Node.\n{"answer":"Use Node directly, no Docker.","rule":"No Docker on this machine"}', session: 'l', files: [], commands: 0, live: 5 }), stop() {} };
+      }
+      const mission = missions.get(opts.key.slice('mission:'.length));
+      systems.push(opts.system);
+      const task = store.findTask(store.requireProject('led'), mission.task);
+      const answered = task.comments.some((c) => c.text.startsWith('Answer:'));
+      const text = answered ? report('done', 'built') : JSON.stringify({ status: 'question', done: '', question: /card/i.test(task.title) ? 'May I charge the card?' : 'May I use Docker?' });
+      return { done: Promise.resolve({ answer: text, session: `s-${mission.id}`, files: [], commands: 1, live: 10, usage: { input: 100, cache_read: 5000, cache_write: 20, output: 30 } }), stop() {} };
+    },
+  };
+  const panel = await require('../src/ui').createPanel({ engine, config: { tickMs: 20, review: 'none' } });
+  t.after(() => panel.close());
+  panel.call('start/led', {});
+  const tasks = () => store.requireProject('led').tasks;
+  for (let i = 0; i < 400 && !(tasks()[0].status === 'done' && tasks()[1].needs && tasks()[1].needs.lead === 'person'); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(tasks()[0].status, 'done', 'the lead answered and the task went on');
+  assert.ok(tasks()[0].comments.some((c) => c.by === 'assistant' && /no Docker/.test(c.text)));
+  assert.deepStrictEqual(store.requireProject('led').decisions.map((d) => d.text), ['No Docker on this machine']);
+  assert.ok(systems[systems.length - 1].includes('No Docker on this machine'), 'later missions read the decision');
+  const s = panel.call('state');
+  assert.deepStrictEqual(s.pending.filter((x) => x.slug === 'led').map((x) => x.kind), ['question'], 'only what the lead passed on reaches the person');
+  const led = s.projects.find((x) => x.slug === 'led');
+  assert.ok(led.fresh > 0 && led.fresh < led.tokens + 1000 && led.fresh % 150 === 0, 'new tokens leave cache reads out');
+  assert.deepStrictEqual(orchestrator.leadVerdict('text\n{"answer":"go"}'), { answer: 'go', rule: null });
+  assert.strictEqual(orchestrator.leadVerdict('no verdict here'), null);
+  panel.call('answer/led', { task: tasks()[1].id, text: 'Never charge without me', all: true });
+  assert.ok(store.requireProject('led').decisions.some((d) => d.text === 'Never charge without me'));
+  panel.call('stop/led', {});
+});
+
+test('a task that many missions could not close is shown to the person', () => {
+  const orchestrator = require('../src/orchestrator');
+  const p = { slug: 'x', goal: 'g', tasks: [{ id: 't1', title: 'T', status: 'doing', comments: [] }] };
+  const all = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, project: 'x', task: 't1', status: 'done' }));
+  const act = orchestrator.decide(p, { cfg: orchestrator.config(p), agents: store.listAgents(), missions: all, git: true });
+  assert.ok(act.some((a) => a.type === 'need' && a.kind === 'escalation' && /12 missions/.test(a.text)));
+});

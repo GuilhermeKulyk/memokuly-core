@@ -182,6 +182,11 @@ test('the guard policy refuses writes outside the agent folders and everything w
   const attended = orchestrator.guardPolicy();
   assert.strictEqual(attended({ key, tool: 'Write', input: { file_path: path.join(p.path, 'src', 'a.js') } }), true);
   assert.strictEqual(attended({ key, tool: 'Write', input: { file_path: path.join(root, 'elsewhere.txt') } }), false);
-  assert.strictEqual(attended({ key, tool: 'Bash', input: { command: 'rm -rf build' } }), undefined);
-  assert.strictEqual(orchestrator.guardPolicy({ unattended: true })({ key, tool: 'Bash', input: { command: 'rm -rf build' } }), false);
+  const unattended = orchestrator.guardPolicy({ unattended: true });
+  assert.strictEqual(attended({ key, tool: 'Bash', input: { command: 'rm -rf build' } }), true, 'deleting inside its own task folder is ordinary work');
+  assert.strictEqual(unattended({ key, tool: 'Bash', input: { command: 'rm -rf build' } }), true);
+  for (const command of ['rm -rf ../elsewhere', 'rm -rf .git', 'rm -rf $HOME/x', 'rm -rf *', 'rm -rf build && git push', 'git reset --hard']) {
+    assert.strictEqual(attended({ key, tool: 'Bash', input: { command } }), undefined, command);
+    assert.strictEqual(unattended({ key, tool: 'Bash', input: { command } }), false, command);
+  }
 });

@@ -110,7 +110,7 @@ function requireProject(ref) {
   return p;
 }
 
-const PROJECT_KEYS = ['goal', 'verify', 'setup', 'config', 'status', 'needs', 'plan_cycles', 'goal_met', 'final_fixes', 'branch', 'archived_tokens'];
+const PROJECT_KEYS = ['decisions', 'goal', 'verify', 'setup', 'config', 'status', 'needs', 'plan_cycles', 'goal_met', 'final_fixes', 'branch', 'archived_tokens'];
 
 function addProject({ name, path: dir, prefix = null, goal = '', verify = null, setup = null, config = {} }) {
   if (!name || !String(name).trim()) throw new Error('Project name is required.');
@@ -204,7 +204,7 @@ function addTask(slug, { title, body = '', owner = null, complexity = 'medium', 
   });
 }
 
-const TASK_KEYS = ['conflicts', 'status', 'owner', 'title', 'body', 'complexity', 'branch', 'commit', 'delivered_by', 'priority', 'role', 'verify',
+const TASK_KEYS = ['loop_base', 'conflicts', 'status', 'owner', 'title', 'body', 'complexity', 'branch', 'commit', 'delivered_by', 'priority', 'role', 'verify',
   'attempts', 'returns', 'review_fails', 'needs', 'session', 'integrate', 'merged'];
 
 function updateTask(slug, ref, patch) {

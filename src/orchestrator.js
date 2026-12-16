@@ -17,7 +17,7 @@
 const fs = require('fs');
 const { spawn } = require('child_process');
 const store = require('./store');
-const { commandOf } = require('./guard');
+const { commandOf, deletesOnlyInside } = require('./guard');
 const missions = require('./missions');
 const workspace = require('./workspace');
 const journal = require('./journal');
@@ -36,6 +36,8 @@ const CONFIG = {
   deliver: 'branch', // branch: leave the integration branch for the user; merge: fast-forward the checkout
   tokenBudget: null, // total tokens for the project; null means no budget
   notify: null, // shell command that receives inbox and completion events as JSON on stdin
+  lead: true, // a question first goes to the chat agent as technical lead; only what it passes on reaches the person
+  maxTaskMissions: 12, // missions on one task before the loop is shown to a person
   tickMs: 2000,
   remindMs: 15 * 60 * 1000,
 };
@@ -49,6 +51,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Pure: from the state of a project, the list of things that should happen now.
 // ctx: { missions, agents, cfg, git }
+const onTask = (all, p, t) => all.filter((m) => m.project === p.slug && m.task === t.id).length;
+
 function decide(p, ctx) {
   const { cfg, agents } = ctx;
   const open = ctx.missions.filter((m) => m.project === p.slug && missions.OPEN.includes(m.status));
@@ -75,8 +79,15 @@ function decide(p, ctx) {
   for (const t of p.tasks) {
     if (!idleTask(t) || !['todo', 'doing'].includes(t.status)) continue;
     const why = (t.attempts || 0) >= cfg.maxAttempts ? `${t.attempts} attempts ended without a delivery`
-      : (t.returns || 0) >= cfg.maxReturns ? `it was sent back ${t.returns} times` : null;
+      : (t.returns || 0) >= cfg.maxReturns ? `it was sent back ${t.returns} times`
+        : onTask(ctx.missions, p, t) - (t.loop_base || 0) >= cfg.maxTaskMissions ? `${onTask(ctx.missions, p, t) - (t.loop_base || 0)} missions have worked on it without closing it` : null;
     if (why) { escalated.add(t.id); actions.push({ type: 'need', task: t.id, kind: 'escalation', text: `Stopped retrying: ${why}. Read the comments, then answer with a decision or a hint.` }); }
+  }
+
+  // A question goes first to the technical lead (the chat agent). The person sees it only if
+  // the lead passes it on.
+  if (cfg.lead !== false && agents.some((a) => store.rolesOf(a).includes('chat'))) {
+    for (const t of p.tasks) if (t.needs && t.needs.kind === 'question' && !t.needs.lead && !busyTasks.has(t.id)) actions.push({ type: 'lead', task: t.id });
   }
 
   // What only the person can do (an account, a payment, a key, a legal decision) is shown to
@@ -134,6 +145,7 @@ function inbox(p) {
   const items = [];
   if (p.needs) items.push({ scope: 'project', ...p.needs });
   for (const t of p.tasks) {
+    if (t.needs && t.needs.lead === 'asked') continue; // the technical lead is answering it
     if (t.needs) items.push({ scope: 'task', task: store.ticketId(p, t), title: t.title, ...t.needs });
     else if (t.status === 'blocked') items.push({ scope: 'task', task: store.ticketId(p, t), title: t.title, kind: 'blocked', text: (t.comments[t.comments.length - 1] || {}).text || 'Blocked without a reason.', at: t.updated_at });
   }
@@ -141,8 +153,24 @@ function inbox(p) {
 }
 
 // A person answers a task: the answer goes on the ticket and the task is released again.
-function answer(slug, ref, text, by = 'user') {
+// Decisions every agent of the project reads: an answer that holds for the whole project.
+function addDecision(slug, text, by = 'user') {
   const p = store.requireProject(slug);
+  const line = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 400);
+  if (!line) throw new Error('Write the decision.');
+  const list = (p.decisions || []).filter((d) => d.text !== line);
+  store.updateProject(p.slug, { decisions: [...list, { text: line, by, at: new Date().toISOString() }].slice(-30) });
+  journal.append(p, 'decision.added', { text: line, by });
+  return line;
+}
+function removeDecision(slug, text) {
+  const p = store.requireProject(slug);
+  store.updateProject(p.slug, { decisions: (p.decisions || []).filter((d) => d.text !== text) });
+}
+
+function answer(slug, ref, text, by = 'user', { all = false } = {}) {
+  const p = store.requireProject(slug);
+  if (all && String(text || '').trim()) addDecision(slug, text, by);
   const t = store.findTask(p, ref);
   if (!t) throw new Error(`Task not found: ${ref}`);
   const kind = t.needs ? t.needs.kind : 'blocked';
@@ -156,7 +184,7 @@ function answer(slug, ref, text, by = 'user') {
   store.commentTask(p.slug, t.id, { by, text: `Answer: ${text}` });
   const status = t.status === 'blocked' ? (t.owner ? 'doing' : 'todo') : t.status;
   // After an escalation the next attempt starts fresh; after a question the agent resumes where it asked.
-  store.updateTask(p.slug, t.id, { status, needs: null, attempts: 0, returns: 0, conflicts: 0, review_fails: 0, ...(kind === 'question' ? {} : { session: null }) });
+  store.updateTask(p.slug, t.id, { status, needs: null, attempts: 0, returns: 0, conflicts: 0, review_fails: 0, loop_base: onTask(missions.list(), p, t), ...(kind === 'question' ? {} : { session: null }) });
   journal.append(p, 'inbox.answered', { task: t.id, kind, by });
   return `${store.ticketId(p, t)} is released (${status}).`;
 }
@@ -203,13 +231,27 @@ function status(slug) {
     project: p.slug, name: p.name, goal: p.goal || '', state: p.status || 'active', progress: store.progress(p),
     tasks: Object.fromEntries(store.TASK_STATUS.map((s) => [s, count(s)])),
     running: all.filter((m) => missions.OPEN.includes(m.status)).map((m) => ({ mission: m.id, kind: m.kind || 'work', agent: m.agent, task: m.task, rounds: m.rounds.length })),
-    tokens: spent(all, p), budget: config(p).tokenBudget, inbox: inbox(p),
+    tokens: spent(all, p), fresh: all.reduce((n, m) => n + (m.fresh || 0), p.archived_fresh || 0), decisions: p.decisions || [], budget: config(p).tokenBudget, inbox: inbox(p),
     orchestrator: p.path && fs.existsSync(p.path) ? workspace.orchestratorPid(p) : null,
   };
 }
 
 // Policy for the permission guard of an orchestrated run: a file tool aimed outside the
 // agent's folders is always refused, and an unattended run refuses every heavy action.
+// The last line of the lead's answer that is its verdict.
+function leadVerdict(text) {
+  for (const line of String(text || '').trim().split('\n').reverse()) {
+    const at = line.indexOf('{');
+    if (at < 0) continue;
+    try {
+      const v = JSON.parse(line.slice(at));
+      if (v && typeof v.answer === 'string' && v.answer.trim()) return { answer: v.answer.trim().slice(0, 2000), rule: typeof v.rule === 'string' && v.rule.trim() ? v.rule.trim() : null };
+      if (v && typeof v.person === 'string') return { person: v.person.slice(0, 600) };
+    } catch { /* not the verdict line */ }
+  }
+  return null;
+}
+
 function guardPolicy({ unattended = false } = {}) {
   return (request) => {
     const id = /^mission:(.+)$/.exec(request.key || '');
@@ -225,6 +267,11 @@ function guardPolicy({ unattended = false } = {}) {
     // The known heavy ones are still asked, and refused when nobody is there to answer.
     const command = request.input && request.input.command;
     if (typeof command === 'string' && !commandOf(command)) return true;
+    // Deleting inside its own task folder or scratch folder is the agent's ordinary work too.
+    if (typeof command === 'string' && p && m) {
+      const cwd = m.cwd || p.path;
+      if (deletesOnlyInside(command, [cwd, workspace.agentDir(p, m.agent)], cwd)) return true;
+    }
     return unattended ? false : undefined;
   };
 }
@@ -292,6 +339,47 @@ function run(slug, { engine = null, emit = () => {}, guardPipe = null, watch = f
     if (made.created) await setup(made.dir);
     if (t.branch !== made.branch || !t.integrate) store.updateTask(slug, t.id, { branch: made.branch, integrate: true, merged: false });
     return { cwd: made.dir, branch: made.branch, base: base.branch };
+  }
+
+  // The technical lead reads one question and either answers it or passes it to the person.
+  function lead(t) {
+    const agent = store.listAgents().find((a) => store.rolesOf(a).includes('chat'));
+    store.updateTask(slug, t.id, { needs: { ...t.needs, lead: 'asked' } });
+    const key = `lead:${slug}:${t.id}`;
+    const name = `lead-${t.id}`;
+    const toPerson = (why) => {
+      const cur = task(t.id);
+      if (cur && cur.needs && cur.needs.kind === 'question') store.updateTask(slug, t.id, { needs: { ...cur.needs, lead: 'person' } });
+      say('lead.passed', { task: t.id, why: String(why || '').slice(0, 300) });
+      notify(p, cfg, { type: 'inbox.added', project: slug, task: ticket(t), kind: 'question', text: t.needs.text });
+    };
+    const done = (async () => {
+      let ws = null;
+      try {
+        ws = workspace.prepareRun(p, agent, name);
+        const route = require('./router').pick({ agent, mode: 'chat' });
+        const system = [
+          `You are ${agent.name}, the technical lead of the project "${p.name}" (slug: ${p.slug}, folder: ${p.path}). An agent stopped with a question. Decide whether you can answer it.`,
+          'You may answer technical and process questions: which tool or approach to use, whether a check may be skipped or replaced by another, how to go on when a command was refused, whether to approve on the evidence at hand. Prefer the simplest option that stays inside the project folder, and follow the decisions already made.',
+          'You must pass to the person anything about: spending money, accounts, credentials or keys, accepting terms or licences, publishing, a legal or business choice, deleting user data, installing software, or changing what the product does. Never give a permission the person has not given.',
+          'You do not change files. You may read the project and use get_task and list_tasks (pass the project slug).',
+          missions.decisionsText(p),
+          'End with one line of JSON only: {"answer":"what the agent should do","rule":"optional: one short decision that holds for the whole project from now on"} or {"person":"why only the person can decide this"}.',
+        ].filter(Boolean).join('\n');
+        const prompt = `Goal of the project: ${String(p.goal || '').slice(0, 3000)}\n\nTask ${ticket(t)}: ${t.title}\n${String(t.body || '').slice(0, 2000)}\n\nLast comments:\n${t.comments.slice(-4).map((c) => `- ${c.by}: ${String(c.text).slice(0, 600)}`).join('\n')}\n\nThe question:\n${t.needs.text}`;
+        const r = await (engine || require('./engine')).run({ agent, key, cwd: p.path, system, prompt, session: null, model: route.model, effort: route.effort, guardPipe, runDir: ws.runDir, addDirs: [ws.agentDir], env: ws.env }, () => {}).done;
+        const verdict = leadVerdict(r && r.answer);
+        if (verdict && verdict.answer) {
+          if (verdict.rule) addDecision(slug, verdict.rule, agent.id);
+          answer(slug, t.id, verdict.answer, agent.id);
+          say('lead.answered', { task: t.id, by: agent.id, rule: verdict.rule || undefined });
+        } else toPerson((verdict && verdict.person) || (r && r.error) || 'the lead gave no verdict');
+      } catch (e) { toPerson(e.message); } finally {
+        if (ws) { try { workspace.finishRun(p, agent, name); } catch { /* gc removes it */ } }
+        running.delete(key);
+      }
+    })();
+    running.set(key, done);
   }
 
   function launch(spec, after) {
@@ -425,6 +513,7 @@ function run(slug, { engine = null, emit = () => {}, guardPipe = null, watch = f
         return say('task.approved', { task: t.id, by: 'orchestrator' });
       }
       case 'need': return need(a);
+      case 'lead': return lead(t);
       case 'finish': return finish();
       default: throw new Error(`Unknown action: ${a.type}`);
     }
@@ -450,7 +539,7 @@ function run(slug, { engine = null, emit = () => {}, guardPipe = null, watch = f
     let planned = false;
     for (;;) {
       if (stopping || workspace.stopRequested(p)) {
-        for (const id of running.keys()) missions.stop(id);
+        for (const id of running.keys()) { try { missions.stop(id); } catch { /* not a mission: a lead turn ends by itself */ } }
         await Promise.allSettled([...running.values()]);
         return result('stopped');
       }
@@ -497,4 +586,4 @@ function run(slug, { engine = null, emit = () => {}, guardPipe = null, watch = f
   return { done, stop() { stopping = true; for (const id of running.keys()) missions.stop(id); } };
 }
 
-module.exports = { CONFIG, config, decide, inbox, answer, resume, configure, status, guardPolicy, run };
+module.exports = { addDecision, removeDecision, leadVerdict, CONFIG, config, decide, inbox, answer, resume, configure, status, guardPolicy, run };

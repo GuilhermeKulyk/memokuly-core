@@ -111,7 +111,7 @@ async function createPanel({ engine = null, config = {} } = {}) {
     return {
       slug: p.slug, name: p.name, path: p.path, exists, git: exists && workspace.gitMode(p), goal: p.goal || '', verify: p.verify || '', setup: p.setup || '',
       marketing: mkSummary(p.slug), auto: pilot.projectOn(p.slug),
-      config: orchestrator.config(p), state: s.state, progress: s.progress, counts: s.tasks, tokens: s.tokens,
+      config: orchestrator.config(p), state: s.state, progress: s.progress, counts: s.tasks, tokens: s.tokens, fresh: s.fresh, decisions: s.decisions,
       orchestrating: !!run, elsewhere: !run && !!s.orchestrator, ended: ended.get(p.slug) || null,
       branch: exists && workspace.gitMode(p) ? workspace.integrationBranch(p) : null,
       running: s.running.map((m) => ({ ...m, task: m.task ? ticket(m.task) : null, ...((run && run.live.get(m.mission)) || {}), ...(m.task ? { task: ticket(m.task) } : {}) })).filter((m) => open.has(m.mission)),
@@ -286,7 +286,9 @@ async function createPanel({ engine = null, config = {} } = {}) {
       const run = runs.get(slug);
       if (run) run.handle.stop(); else workspace.requestStop(store.requireProject(slug));
     },
-    'answer': (b, slug) => orchestrator.answer(slug, b.task, b.text),
+    'answer': (b, slug) => orchestrator.answer(slug, b.task, b.text, 'user', { all: b.all === true }),
+    'decision-add': (b, slug) => orchestrator.addDecision(slug, b.text, 'user'),
+    'decision-remove': (b, slug) => { orchestrator.removeDecision(slug, b.text); },
     'resume': (b, slug) => orchestrator.resume(slug),
     'approve': (b, slug) => tools.approveTask({ agent: 'user' }, { project: slug, task: b.task, result: b.text || 'Checked by hand.' }),
     'return': (b, slug) => tools.returnTask({ agent: 'user' }, { project: slug, task: b.task, reason: b.text }),

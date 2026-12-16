@@ -124,6 +124,23 @@ or business decision, publishing to a store. The planner writes each one as a ta
 the first screen from the moment it is planned, no agent touches it, the tasks that need it
 wait, and everything else goes on. "I did it" finishes it.
 
+### Decisions, and a technical lead before you
+
+A project keeps a short list of **decisions** every agent reads before working ("No Docker on
+this machine"). Add them in the project Settings, with `memokuly-core decide <project> <text>`,
+or by ticking "applies to the whole project" when you answer a question.
+
+A question from an agent goes first to the **technical lead** (the chat agent). It answers what
+is technical or about process and may record a decision; anything about money, accounts, keys,
+licences, publishing, law, user data or what the product does is passed to you. Tasks for the
+person never go through it. Turn it off with `set <project> lead false`.
+
+Other things the orchestrator does on its own: before planning it checks which tools the
+machine has and tells the planner; a task that twelve missions could not close is shown to you
+instead of going round again; an agent may delete inside its own task folder and scratch
+folder without asking (never `.git`, never anything outside); and the usage shown separates new
+tokens from cache read again.
+
 ### Standing rules
 
 When an agent asks to run a heavy command, "Always allow in this project" turns that one

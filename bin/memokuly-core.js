@@ -33,6 +33,7 @@ const USAGE = `Usage:
     memokuly-core list [project]
     memokuly-core inbox [project]                 what waits for you
     memokuly-core answer <project> <task> <text>  answer a question or an escalation; the task is released
+    memokuly-core decide <project> <text>         a decision every agent of the project reads from now on
     memokuly-core resume <project>                clear a project-level stop (budget, planning, final verification)
     memokuly-core approve <project> <task> --agent <id> --result text
     memokuly-core return <project> <task> --agent <id> --reason text
@@ -85,7 +86,7 @@ function status(ref) {
     const s = orchestrator.status(p.slug);
     console.log(`${s.name} (${s.project}) ${s.progress}% ${s.state}${s.orchestrator ? `, orchestrator running (pid ${s.orchestrator})` : ''}`);
     if (s.goal) console.log(`  goal: ${s.goal.split('\n')[0].slice(0, 120)}`);
-    console.log(`  ${store.TASK_STATUS.map((k) => `${k} ${s.tasks[k]}`).join(' | ')}   tokens ${s.tokens.toLocaleString('en-US')}${s.budget ? ` of ${Number(s.budget).toLocaleString('en-US')}` : ''}`);
+    console.log(`  ${store.TASK_STATUS.map((k) => `${k} ${s.tasks[k]}`).join(' | ')}   tokens ${s.tokens.toLocaleString('en-US')} (${(s.fresh || 0).toLocaleString('en-US')} new, the rest is cache read again)${s.budget ? ` of ${Number(s.budget).toLocaleString('en-US')}` : ''}`);
     for (const m of s.running) console.log(`  running: ${m.kind} by ${m.agent}${m.task ? ` on ${m.task}` : ''}, round ${m.rounds + 1} (${m.mission})`);
     if (s.inbox.length) { console.log(`  waiting for you (${s.inbox.length}):`); printInbox(s.inbox, s.project); }
   }
@@ -229,6 +230,7 @@ async function main() {
       const p = store.addProject({ name: pos[0], path: pos[1] || process.cwd(), prefix: text(flags.prefix) || null, goal: text(flags.goal), verify: text(flags.verify) || null, setup: text(flags.setup) || null });
       return console.log(`Project ${p.slug} added at ${p.path}${workspace.gitMode(p) ? ' (git: each task gets its own worktree)' : ' (not a git repository with a commit: agents work one at a time in the folder)'}.`);
     }
+    case 'decide': return console.log(`Decision recorded for ${pos[0]}: ${orchestrator.addDecision(pos[0], pos.slice(1).join(' '))}`);
     case 'set': return set(pos[0], pos[1], pos.slice(2).join(' ') || undefined);
     case 'add-task': {
       const p = store.requireProject(pos[0]);
