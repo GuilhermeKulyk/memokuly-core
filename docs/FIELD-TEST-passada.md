@@ -83,3 +83,20 @@ In order of effect on the next project:
 Items 2 and 4 of "What did not work" were fixed during the test. After it, items 1, 2, 3, 5, 6 and 7
 of "What to change" were built. Item 4 is only a rule in the agents' prompt: on Windows a server
 left in the background has no live parent, so the orchestrator cannot yet find it for certain.
+
+## Second pass, after the changes
+
+With the project decisions, the technical lead and deletion inside the agent's own folders in
+place, and the toolchain allowed by the person, one run went from 10 to 13 tasks without a
+single question: the toolchain was installed inside the project, the app was built (201 unit
+tests, debug APK), and the reviewer rebuilt it from scratch before approving. The run before
+the changes needed nine starts for 10 tasks.
+
+- The technical lead was not exercised: with the decisions in every prompt, no agent asked.
+- The guard refused two commands in the whole run. One was a PowerShell deletion inside the
+  agent's own folder, which is now read too.
+- New findings: the agent installed the test app on the phone that was on the cable and could
+  not remove it (uninstalling was refused), and said so in its report; a build output is not
+  kept anywhere when the task folder is removed, so the APK had to be built again by hand.
+- Checked by hand: a clean copy of the integration branch builds the APK and passes the 201
+  unit tests.
