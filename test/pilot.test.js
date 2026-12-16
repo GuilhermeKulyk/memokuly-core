@@ -267,3 +267,12 @@ test('a task that many missions could not close is shown to the person', () => {
   const act = orchestrator.decide(p, { cfg: orchestrator.config(p), agents: store.listAgents(), missions: all, git: true });
   assert.ok(act.some((a) => a.type === 'need' && a.kind === 'escalation' && /12 missions/.test(a.text)));
 });
+
+test('deleting inside the own folder is read for PowerShell too', () => {
+  const { deletesOnlyInside } = require('../src/guard');
+  const own = path.join(root, 'own');
+  const d = (command) => deletesOnlyInside(command, [own], own);
+  assert.strictEqual(d(`Remove-Item -Recurse -Force ${path.join(own, 'a')}, ${path.join(own, 'b')}`), true);
+  assert.strictEqual(d(`Remove-Item -Recurse -Force ${path.join(own, 'a')}, ${path.join(root, 'other')}`), false);
+  assert.strictEqual(d(`Remove-Item -Recurse ${own}`), false, 'not the folder itself');
+});

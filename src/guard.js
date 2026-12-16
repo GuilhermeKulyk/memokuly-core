@@ -99,8 +99,9 @@ function deletesOnlyInside(command, dirs, cwd) {
     const w = words(seg, vars);
     if (!w) { if (commandOf(seg) || /(^|\s)(rm|rmdir)(\s|$)/.test(seg)) return false; continue; }
     if (w[0] === 'cd') { if (!w[1]) return false; here = path.resolve(here, winPath(w[1])); continue; }
-    if (w[0] === 'rm' || w[0] === 'rmdir') {
-      const targets = w.slice(1).filter((x) => !x.startsWith('-'));
+    if (w[0] === 'rm' || w[0] === 'rmdir' || /^(remove-item|ri|del|erase|rd)$/i.test(w[0])) {
+      // PowerShell lists its targets with commas.
+      const targets = w.slice(1).filter((x) => !x.startsWith('-')).flatMap((x) => x.split(',')).filter(Boolean);
       if (!targets.length || !targets.every(ok)) return false;
       deleted = true;
       continue;
