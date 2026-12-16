@@ -204,7 +204,7 @@ function addTask(slug, { title, body = '', owner = null, complexity = 'medium', 
   });
 }
 
-const TASK_KEYS = ['status', 'owner', 'title', 'body', 'complexity', 'branch', 'commit', 'delivered_by', 'priority', 'role', 'verify',
+const TASK_KEYS = ['conflicts', 'status', 'owner', 'title', 'body', 'complexity', 'branch', 'commit', 'delivered_by', 'priority', 'role', 'verify',
   'attempts', 'returns', 'review_fails', 'needs', 'session', 'integrate', 'merged'];
 
 function updateTask(slug, ref, patch) {

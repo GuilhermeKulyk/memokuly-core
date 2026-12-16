@@ -156,7 +156,7 @@ function answer(slug, ref, text, by = 'user') {
   store.commentTask(p.slug, t.id, { by, text: `Answer: ${text}` });
   const status = t.status === 'blocked' ? (t.owner ? 'doing' : 'todo') : t.status;
   // After an escalation the next attempt starts fresh; after a question the agent resumes where it asked.
-  store.updateTask(p.slug, t.id, { status, needs: null, attempts: 0, returns: 0, review_fails: 0, ...(kind === 'question' ? {} : { session: null }) });
+  store.updateTask(p.slug, t.id, { status, needs: null, attempts: 0, returns: 0, conflicts: 0, review_fails: 0, ...(kind === 'question' ? {} : { session: null }) });
   journal.append(p, 'inbox.answered', { task: t.id, kind, by });
   return `${store.ticketId(p, t)} is released (${status}).`;
 }
@@ -358,8 +358,12 @@ function run(slug, { engine = null, emit = () => {}, guardPipe = null, watch = f
       say('task.merged', { task: t.id, branch: t.branch, into: base.branch, commit: r.commit });
     } else if (r.conflicts.length) {
       store.commentTask(slug, t.id, { by: 'orchestrator', text: `Merge conflict with ${base.branch} in: ${r.conflicts.join(', ').slice(0, 1200)}. Merge ${base.branch} into this branch, resolve the conflicts, run the verification and deliver again.` });
-      store.updateTask(slug, t.id, { status: 'doing', returns: (t.returns || 0) + 1 });
+      // A conflict is not a rejection of the work: it has its own count, so approved work is not
+      // escalated as "sent back too many times" because other tasks were merged first.
+      const conflicts = (t.conflicts || 0) + 1;
+      store.updateTask(slug, t.id, { status: 'doing', conflicts });
       say('task.conflict', { task: t.id, files: r.conflicts });
+      if (conflicts >= 3) need({ task: t.id, kind: 'integration', text: `${ticket(t)} conflicted with ${base.branch} ${conflicts} times in: ${r.conflicts.join(', ').slice(0, 400)}. Resolve it by hand or say which side wins.` });
     } else {
       need({ task: t.id, kind: 'integration', text: `Could not merge ${t.branch} into ${base.branch}: ${r.output}` });
     }
